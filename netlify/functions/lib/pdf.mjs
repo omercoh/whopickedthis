@@ -53,7 +53,7 @@ export function gamePdf(game, playlist) {
     size: 'A4',
     margin: MARGIN,
     font: REGULAR, // avoids pdfkit's built-in Helvetica, whose data file isn't bundled
-    info: { Title: `מי בחר את זה? ${formatGameDate(game.endedAt)}` },
+    info: { Title: `מי בחר את זה? ${game.name || formatGameDate(game.endedAt)}` },
   });
   const done = new Promise((resolve, reject) => {
     const chunks = [];
@@ -119,6 +119,12 @@ export function gamePdf(game, playlist) {
   use({ bold: true, size: 22 });
   drawLine('מי בחר את זה?', right, y);
   y += 32;
+  const name = clean(game.name);
+  if (name) {
+    use({ bold: true, size: 15 });
+    for (const line of wrap(name, right - MARGIN)) { drawLine(line, right, y); y += 21; }
+    y += 2;
+  }
   use({ color: MUTED });
   drawLine(`${formatGameDate(game.endedAt)} · ${game.songs.length} שירים`, right, y);
   y += 20;

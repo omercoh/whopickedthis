@@ -21,6 +21,7 @@ function fakeSpotifyApi(overrides = {}) {
     getCurrentUser: async () => ({ id: 'user1', displayName: 'Test User' }),
     createPlaylist: async () => ({ id: 'pl1', url: 'https://open.spotify.com/playlist/pl1' }),
     addTracks: async () => {},
+    replaceTracks: async () => {},
     renamePlaylist: async () => {},
     unfollowPlaylist: async () => {},
     extractTrackId: (url) => String(url ?? '').match(/\/track\/([a-zA-Z0-9]+)/)?.[1] ?? null,
@@ -200,6 +201,7 @@ test('host can add a player without a song link; they add it later, or the host 
   assert.equal((await c.get('/status')).data.status, 'live');
   await c.admin('POST', '/status', { status: 'finished' });
   await c.admin('POST', '/status', { status: 'setup' });
+  for (const name of ['Ana', 'Ben', 'Cy']) await c.admin('POST', '/entry', { oldName: name, name, url: SP(name) });
 
   // alternatively, the host could have added the link for a player who never comes back
   assert.equal((await c.admin('POST', '/entry', { name: 'Dee' })).status, 200);
@@ -333,14 +335,21 @@ test('host can edit/rename/delete in setup only, and reset a submission while li
   assert.equal((await c.admin('GET', '/overview')).data.submissions.length, 0);
 });
 
-test('back to setup clears answers; new game wipes everything', async () => {
+test('back to setup clears answers and songs but keeps players; new game wipes everything', async () => {
   const c = await seededGame(); // auto-started once Dee (the 4th) joined
   await c.post('/submit', { name: 'Ana', guesses: await answers(c, 'Ana', 'right') });
   await c.admin('POST', '/status', { status: 'setup' });
   let o = (await c.admin('GET', '/overview')).data;
   assert.equal(o.status, 'setup');
   assert.equal(o.submissions.length, 0);
-  assert.equal(o.entries.length, 4);
+  assert.deepEqual(o.entries.map((e) => e.name).sort(), ['Ana', 'Ben', 'Cy', 'Dee']);
+  assert.ok(o.entries.every((e) => !e.url && !e.title && !e.artist && !e.image));
+  assert.equal((await c.admin('POST', '/status', { status: 'live' })).status, 400); // songs needed again
+  for (const [i, name] of ['Ana', 'Ben', 'Cy', 'Dee'].entries()) {
+    assert.equal((await c.get('/status')).data.status, 'setup');
+    await c.post('/join', { name, url: SP(`round2-${i}`) });
+  }
+  assert.equal((await c.get('/status')).data.status, 'live'); // the last new song starts the next round
   await c.admin('POST', '/new-game', {});
   o = (await c.admin('GET', '/overview')).data;
   assert.equal(o.entries.length, 0);
@@ -574,7 +583,8 @@ test('archive: a finished game is saved without guesses or scores, and emailed a
 
   // they outlive the current game, and the next game gets its own entry
   await c.admin('POST', '/status', { status: 'setup' });
-  await c.admin('POST', '/status', { status: 'live' });
+  assert.ok((await archive(c)).every((g) => g.songs.every((s) => s.url))); // reset leaves the archive alone
+  for (const name of ['Ana', 'Ben', 'נועה']) await c.post('/join', { name, url: SP(`next-${name.length}`) });
   await c.admin('POST', '/status', { status: 'finished' });
   await c.admin('POST', '/new-game', {});
   assert.equal((await archive(c)).length, 3);
@@ -666,4 +676,62 @@ test('archive: PDF download, playlist link, and permanent delete', async () => {
 test('pdf: mixed Hebrew and English lines are laid out in visual order', () => {
   assert.deepEqual(visualPieces('Hey Jude (Live)'), ['Hey Jude (Live)']);
   assert.deepEqual(visualPieces('שיר (חי) 1969'), ['1969', ' ', '(', 'חי', ')', ' ', 'שיר']);
+});
+
+test('archive: renaming a game shows up in the list, PDF and email', async () => {
+  const mailer = fakeMailer();
+  const c = await liveGame({ mailer });
+  await c.admin('POST', '/status', { status: 'finished' });
+  const [{ id }] = await archive(c);
+  const pdf = async () => (await c.admin('GET', '/games/pdf', undefined, { id })).pdf.length;
+  const unnamed = await pdf();
+
+  assert.equal((await c.admin('POST', '/games/rename', { id, name: '  יום הולדת  לאנה ' })).status, 200);
+  assert.equal((await archive(c))[0].name, 'יום הולדת לאנה');
+  assert.ok((await pdf()) > unnamed);
+  await c.admin('POST', '/games/email', { id });
+  assert.equal(mailer.sent.at(-1).game.name, 'יום הולדת לאנה');
+  assert.equal((await archive(c))[0].name, 'יום הולדת לאנה'); // emailing keeps the name
+
+  assert.equal((await c.admin('POST', '/games/rename', { id, name: 'x'.repeat(61) })).status, 400);
+  assert.equal((await c.admin('POST', '/games/rename', { id: 'nope', name: 'x' })).status, 404);
+  assert.equal((await c.admin('POST', '/games/rename', { id, name: '' })).status, 200); // back to the date
+  assert.equal((await archive(c))[0].name, null);
+});
+
+test('host can swap a song while live or reopened; answers stay and the playlist follows', async () => {
+  const replaced = [];
+  let down = false;
+  const spotifyApi = fakeSpotifyApi({
+    replaceTracks: async (token, id, uris) => { if (down) throw new Error('down'); replaced.push({ id, uris: [...uris].sort() }); },
+  });
+  const store = memoryStore();
+  await connectSpotify(store);
+  const c = await liveGame({ store, spotifyApi });
+  const swap = (name, url) => c.admin('POST', '/entry/song', { name, url });
+  const entries = async () => (await c.admin('GET', '/overview')).data.entries;
+  const before = await entries();
+  await c.post('/submit', { name: 'Ana', guesses: await answers(c, 'Ana', 'right') });
+
+  assert.deepEqual((await swap('Ben', SP('fixed'))).data, { ok: true, playlistUpdated: true });
+  const after = await entries();
+  assert.deepEqual(after.map((e) => [e.id, e.n, e.name]), before.map((e) => [e.id, e.n, e.name]));
+  assert.equal(after.find((e) => e.name === 'Ben').url, SP('fixed'));
+  assert.deepEqual(replaced, [{ id: 'pl1', uris: ['spotify:track:a', 'spotify:track:c', 'spotify:track:fixed'] }]);
+  assert.equal((await c.admin('GET', '/playlists')).data.playlists[0].trackCount, 3);
+  assert.equal((await c.admin('GET', '/overview')).data.submissions[0].score, 2);
+
+  assert.equal((await swap('Ben', '')).status, 400);
+  assert.equal((await swap('Zed', SP('z'))).status, 404);
+  assert.equal((await c.call('POST', '/admin/entry/song', { name: 'Ben', url: SP('z') }, 'wrong')).status, 401);
+
+  // locked once finished; reopening allows a fix, archived as a new record
+  await c.admin('POST', '/status', { status: 'finished' });
+  assert.equal((await swap('Ben', SP('late'))).status, 409);
+  await c.admin('POST', '/status', { status: 'live' });
+  down = true; // a Spotify failure is reported but doesn't block the swap
+  assert.deepEqual((await swap('Ben', SP('late'))).data, { ok: true, playlistUpdated: false });
+  await c.admin('POST', '/status', { status: 'finished' });
+  const urls = (await archive(c)).map((g) => g.songs.find((s) => s.name === 'Ben').url);
+  assert.deepEqual(urls.sort(), [SP('fixed'), SP('late')].sort());
 });
