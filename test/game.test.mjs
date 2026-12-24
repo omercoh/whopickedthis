@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { handle } from '../netlify/functions/lib/game.mjs';
 import { SpotifyNotConfiguredError } from '../netlify/functions/lib/spotify-search.mjs';
 import { memoryStore } from './memory-store.mjs';
+import { visualPieces } from '../netlify/functions/lib/pdf.mjs';
 
 const SECRET = 'hostcode';
 const SP = (id) => `https://open.spotify.com/track/${id}`;
@@ -27,14 +28,26 @@ function fakeSpotifyApi(overrides = {}) {
   };
 }
 
-function client(store, fetchMeta = stubMeta, searchTracks = stubSearch, spotifyApi, origin = ORIGIN) {
+function fakeMailer({ configured = true, fail = false } = {}) {
+  const sent = [];
+  return {
+    sent,
+    isConfigured: () => configured,
+    sendGame: async (game, pdf) => {
+      if (fail) throw new Error('mail is down');
+      sent.push({ game, pdf });
+    },
+  };
+}
+
+function client(store, fetchMeta = stubMeta, searchTracks = stubSearch, spotifyApi, origin = ORIGIN, mailer = fakeMailer({ configured: false })) {
   const call = (method, path, body, adminCode, query) =>
-    handle({ method, path: '/api' + path, body, adminCode, adminSecret: SECRET, fetchMeta, searchTracks, spotifyApi, origin, query }, store);
+    handle({ method, path: '/api' + path, body, adminCode, adminSecret: SECRET, fetchMeta, searchTracks, spotifyApi, origin, query, mailer }, store);
   return {
     call,
     post: (p, b) => call('POST', p, b),
     get: (p, query) => call('GET', p, undefined, undefined, query),
-    admin: (method, p, b) => call(method, '/admin' + p, b, SECRET),
+    admin: (method, p, b, query) => call(method, '/admin' + p, b, SECRET, query),
   };
 }
 
@@ -523,4 +536,115 @@ test('admin playlist rename/delete still succeed locally even if the Spotify API
   assert.equal((await c.admin('GET', '/playlists')).data.playlists[0].name, 'New');
   assert.equal((await c.admin('POST', '/playlists/delete', { id: 'pl1' })).status, 200);
   assert.equal((await c.admin('GET', '/playlists')).data.playlists.length, 0);
+});
+
+async function liveGame({ store = memoryStore(), mailer, spotifyApi } = {}) {
+  const c = client(store, stubMeta, stubSearch, spotifyApi, ORIGIN, mailer);
+  for (const [name, url] of [['Ana', SP('a')], ['Ben', YT('b')], ['נועה', SP('c')]]) {
+    assert.equal((await c.admin('POST', '/entry', { name, url })).status, 200);
+  }
+  await c.admin('POST', '/status', { status: 'live' });
+  return c;
+}
+const archive = async (c) => (await c.admin('GET', '/games')).data.games;
+
+test('archive: a finished game is saved once, without guesses or scores, and emailed as a PDF', async () => {
+  const mailer = fakeMailer();
+  const c = await liveGame({ mailer });
+  assert.equal((await archive(c)).length, 0); // still running
+  await c.admin('POST', '/status', { status: 'finished' });
+
+  const games = await archive(c);
+  assert.equal(games.length, 1);
+  assert.deepEqual(Object.keys(games[0]).sort(), ['emailedAt', 'endedAt', 'id', 'playlist', 'playlistId', 'songs']);
+  assert.deepEqual(Object.fromEntries(games[0].songs.map((s) => [s.name, s.url])), { Ana: SP('a'), Ben: YT('b'), 'נועה': SP('c') });
+  assert.deepEqual(Object.keys(games[0].songs[0]).sort(), ['artist', 'image', 'n', 'name', 'platform', 'title', 'url']);
+  assert.ok(games[0].emailedAt);
+  assert.equal(mailer.sent.length, 1);
+  assert.equal(mailer.sent[0].pdf.subarray(0, 5).toString(), '%PDF-');
+
+  // reopening and ending the same game neither duplicates nor re-sends it
+  await c.admin('POST', '/status', { status: 'live' });
+  await c.admin('POST', '/status', { status: 'finished' });
+  assert.equal((await archive(c)).length, 1);
+  assert.equal(mailer.sent.length, 1);
+
+  // it outlives the current game, and the next game gets its own entry
+  await c.admin('POST', '/status', { status: 'setup' });
+  await c.admin('POST', '/status', { status: 'live' });
+  await c.admin('POST', '/status', { status: 'finished' });
+  await c.admin('POST', '/new-game', {});
+  assert.equal((await archive(c)).length, 2);
+});
+
+test('archive: a game that ends by itself is saved; an abandoned one is not', async () => {
+  const c = await liveGame();
+  for (const name of ['Ana', 'Ben', 'נועה']) await c.post('/submit', { name, guesses: await answers(c, name, 'right') });
+  assert.equal((await c.get('/status')).data.status, 'finished');
+  assert.equal((await archive(c)).length, 1);
+
+  const abandoned = await liveGame();
+  await abandoned.admin('POST', '/new-game', {});
+  assert.equal((await archive(abandoned)).length, 0);
+});
+
+test('archive: email problems never lose the game', async () => {
+  const c = await liveGame({ mailer: fakeMailer({ fail: true }) });
+  assert.equal((await c.admin('POST', '/status', { status: 'finished' })).status, 200);
+  const games = await archive(c);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].emailedAt, null);
+});
+
+test('archive: a failed save does not block ending the game, and is retried', async () => {
+  const store = memoryStore();
+  const c = await liveGame({ store });
+  const { setJSON } = store;
+  store.setJSON = async (key, value) => {
+    if (key.startsWith('games/')) throw new Error('storage hiccup');
+    return setJSON(key, value);
+  };
+  assert.equal((await c.admin('POST', '/status', { status: 'finished' })).status, 200);
+  assert.equal((await c.admin('POST', '/new-game', {})).status, 500); // refuses to wipe an unsaved game
+  store.setJSON = setJSON;
+  assert.equal((await archive(c)).length, 1);
+});
+
+test('archive: a game that finished before the archive existed is picked up', async () => {
+  const store = memoryStore();
+  const c = await liveGame({ store });
+  await store.setJSON('meta', { status: 'finished', playlistId: null });
+  assert.equal((await archive(c)).length, 1);
+  assert.equal((await archive(c)).length, 1);
+});
+
+test('archive: PDF download, playlist link, and permanent delete', async () => {
+  const store = memoryStore();
+  await connectSpotify(store);
+  const c = await liveGame({ store, spotifyApi: fakeSpotifyApi() });
+  await c.admin('POST', '/status', { status: 'finished' });
+  let [game] = await archive(c);
+  assert.equal(game.playlist.url, 'https://open.spotify.com/playlist/pl1');
+
+  assert.equal((await c.call('GET', '/admin/games/pdf', null, 'wrong', { id: game.id })).status, 401);
+  const r = await c.admin('GET', '/games/pdf', undefined, { id: game.id });
+  assert.equal(r.status, 200);
+  assert.equal(r.pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.equal((await c.admin('GET', '/games/pdf', undefined, { id: 'nope' })).status, 404);
+
+  // once the playlist is deleted there is nothing left to link to
+  await c.admin('POST', '/playlists/delete', { id: 'pl1' });
+  [game] = await archive(c);
+  assert.equal(game.playlist, null);
+
+  assert.equal((await c.admin('POST', '/games/delete', { id: game.id })).status, 200);
+  await c.admin('POST', '/status', { status: 'live' });
+  await c.admin('POST', '/status', { status: 'finished' });
+  assert.equal((await archive(c)).length, 0); // deleted for good
+  assert.equal((await c.admin('GET', '/games/pdf', undefined, { id: game.id })).status, 404);
+});
+
+test('pdf: mixed Hebrew and English lines are laid out in visual order', () => {
+  assert.deepEqual(visualPieces('Hey Jude (Live)'), ['Hey Jude (Live)']);
+  assert.deepEqual(visualPieces('שיר (חי) 1969'), ['1969', ' ', '(', 'חי', ')', ' ', 'שיר']);
 });

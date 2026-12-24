@@ -1,3 +1,8 @@
 [build]
   publish = "public"
   functions = "netlify/functions"
+
+# The archive PDF needs these packages' data and font files at runtime.
+[functions]
+  external_node_modules = ["pdfkit", "dejavu-fonts-ttf"]
+  included_files = ["node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf", "node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf"]

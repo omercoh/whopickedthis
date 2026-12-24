@@ -3,11 +3,13 @@
 // delete(key) and list({prefix}) -> {blobs:[{key}]}  (the @netlify/blobs API).
 //
 // Data layout:
-//   meta                -> { status: 'setup' | 'live' | 'finished', playlistId? }
+//   meta                -> { status: 'setup' | 'live' | 'finished', playlistId?, gameId?, archived? }
 //   entries/<nameKey>   -> { name, url, platform, title, artist, image, songId, createdAt }
 //                          (url/platform/title/artist/image are null until a song link is set)
 //   guesses/<nameKey>   -> { name, guesses: { [songId]: playerName }, submittedAt }
 //   playlists/<id>      -> { id, url, name, createdAt, trackCount }  (history of every game's playlist)
+//   games/<id>          -> { id, endedAt, playlistId, songs: [{ n, name, url, platform, title, artist, image }], emailedAt }
+//                          (archive of finished games; no guesses or scores)
 //   spotify-auth        -> { refreshToken, userId, displayName, connectedAt }  (one connected account)
 //   spotify-oauth-state -> { state, createdAt }  (single-use CSRF token for the connect flow)
 
@@ -16,6 +18,7 @@ import { fetchSongMeta } from './metadata.mjs';
 import { searchSpotifyTracks } from './spotify-search.mjs';
 import { SpotifyNotConfiguredError } from './spotify-errors.mjs';
 import * as spotify from './spotify-playlist.mjs';
+import * as gameMailer from './email.mjs';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -179,7 +182,88 @@ async function startGame(store, entries, spotifyApi) {
   } catch (err) {
     console.warn('playlist creation failed', err?.message || err);
   }
-  await store.setJSON('meta', { status: 'live', playlistId });
+  await store.setJSON('meta', { status: 'live', playlistId, gameId: newGameId() });
+}
+
+// ---------- archive of finished games ----------
+
+const newGameId = () => randomBytes(8).toString('hex');
+const gameKey = (id) => 'games/' + encodeURIComponent(id);
+
+// Loaded on demand so a PDF problem can never take the game itself down.
+async function renderGamePdf(game, playlist) {
+  const { gamePdf } = await import('./pdf.mjs');
+  return gamePdf(game, playlist);
+}
+
+// Saves the finished game to the archive, once per game: reopening and ending
+// it again changes nothing, since songs are locked from the moment it starts.
+async function ensureArchived(store, mailer) {
+  const meta = await getMeta(store);
+  if (meta.status !== 'finished' || meta.archived) return;
+  const entries = await loadEntries(store);
+  if (!entries.length) return;
+  const game = {
+    id: meta.gameId ?? newGameId(), // games started before the archive existed have no id
+    endedAt: Date.now(),
+    playlistId: meta.playlistId ?? null,
+    songs: entries.map((e) => {
+      const { id, ...song } = publicSong(e);
+      return { ...song, name: e.name };
+    }),
+    emailedAt: null,
+  };
+  await store.setJSON(gameKey(game.id), game);
+  await store.setJSON('meta', { ...meta, gameId: game.id, archived: true });
+  await emailGame(store, game, mailer);
+}
+
+// Best-effort: the game is already saved, and its PDF can always be downloaded.
+async function emailGame(store, game, mailer) {
+  if (!mailer.isConfigured()) return;
+  try {
+    const playlist = await currentPlaylistInfo(store, game);
+    await mailer.sendGame(game, await renderGamePdf(game, playlist));
+    // Skip the update if the host deleted the game in the meantime.
+    if (await store.get(gameKey(game.id), { type: 'json' })) {
+      await store.setJSON(gameKey(game.id), { ...game, emailedAt: Date.now() });
+    }
+  } catch (err) {
+    console.warn('emailing the game failed', err?.message || err);
+  }
+}
+
+// Ending a game must succeed even if archiving fails. It is retried when the
+// host opens the archive, and before the game's songs can be cleared.
+async function finishGame(store, meta, mailer) {
+  await store.setJSON('meta', { ...meta, status: 'finished' });
+  try {
+    await ensureArchived(store, mailer);
+  } catch (err) {
+    console.error('archiving the game failed', err);
+  }
+}
+
+async function adminListGames(store, mailer) {
+  await ensureArchived(store, mailer);
+  const games = await listJson(store, 'games/');
+  games.sort((a, b) => b.endedAt - a.endedAt);
+  return {
+    emailConfigured: mailer.isConfigured(),
+    games: await Promise.all(games.map(async (g) => ({ ...g, playlist: await currentPlaylistInfo(store, g) }))),
+  };
+}
+
+async function adminGamePdf(store, query) {
+  const game = query?.id ? await store.get(gameKey(query.id), { type: 'json' }) : null;
+  if (!game) throw new HttpError(404, 'המשחק לא נמצא בארכיון.');
+  return renderGamePdf(game, await currentPlaylistInfo(store, game));
+}
+
+async function adminDeleteGame(store, body) {
+  if (!body?.id) throw new HttpError(400, 'חסר מזהה משחק.');
+  await store.delete(gameKey(body.id));
+  return { ok: true };
 }
 
 function scoreRow(entries, row) {
@@ -316,7 +400,7 @@ async function join(store, body, fetchMeta, spotifyApi) {
   return { ok: true, name: savedName };
 }
 
-async function submit(store, body) {
+async function submit(store, body, mailer) {
   const meta = await getMeta(store);
   if (meta.status !== 'live') throw new HttpError(409, 'החידון לא פתוח לתשובות כרגע.');
   const entries = await loadEntries(store);
@@ -347,7 +431,7 @@ async function submit(store, body) {
   const submitted = new Set(priorRows.map((r) => nameKey(r.name)));
   submitted.add(nameKey(me.name));
   if (entries.every((e) => submitted.has(nameKey(e.name)))) {
-    await store.setJSON('meta', { ...meta, status: 'finished' });
+    await finishGame(store, meta, mailer);
   }
   return { ok: true };
 }
@@ -418,7 +502,7 @@ async function adminDeleteEntry(store, body) {
   return { ok: true };
 }
 
-async function adminSetStatus(store, body, spotifyApi) {
+async function adminSetStatus(store, body, spotifyApi, mailer) {
   const next = body?.status;
   const meta = await getMeta(store);
   const from = meta.status;
@@ -437,7 +521,10 @@ async function adminSetStatus(store, body, spotifyApi) {
     // reopen: keep submissions and the game's existing playlist
   } else if (next === 'finished' && from === 'live') {
     // reveal: keep the game's existing playlist
+    await finishGame(store, meta, mailer);
+    return { ok: true, status: next };
   } else if (next === 'setup' && (from === 'live' || from === 'finished')) {
+    await ensureArchived(store, mailer);
     await clearGuesses(store);
     await store.setJSON('meta', { status: next, playlistId: null });
     return { ok: true, status: next };
@@ -455,7 +542,8 @@ async function adminResetGuess(store, body) {
   return { ok: true };
 }
 
-async function adminNewGame(store) {
+async function adminNewGame(store, mailer) {
+  await ensureArchived(store, mailer);
   const { blobs } = await store.list({ prefix: 'entries/' });
   await Promise.all(blobs.map((b) => store.delete(b.key)));
   await clearGuesses(store);
@@ -567,6 +655,7 @@ export async function handle(
     fetchMeta = fetchSongMeta,
     searchTracks = searchSpotifyTracks,
     spotifyApi = spotify,
+    mailer = gameMailer,
   },
   store,
 ) {
@@ -583,15 +672,18 @@ export async function handle(
       case 'GET /search-songs': return ok(await searchSongs(query?.q, searchTracks));
       case 'POST /login': return ok(await login(store, body));
       case 'POST /join': return ok(await join(store, body, fetchMeta, spotifyApi));
-      case 'POST /submit': return ok(await submit(store, body));
+      case 'POST /submit': return ok(await submit(store, body, mailer));
       case 'GET /spotify/connect': return redirect(await spotifyConnectUrl(store, query?.code, adminSecret, origin, spotifyApi));
       case 'GET /spotify/callback': return redirect(await spotifyCallback(store, query, origin, spotifyApi));
       case 'GET /admin/overview': return ok(await adminOverview(store));
       case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta));
       case 'POST /admin/entry/delete': return ok(await adminDeleteEntry(store, body));
-      case 'POST /admin/status': return ok(await adminSetStatus(store, body, spotifyApi));
+      case 'POST /admin/status': return ok(await adminSetStatus(store, body, spotifyApi, mailer));
       case 'POST /admin/reset-guess': return ok(await adminResetGuess(store, body));
-      case 'POST /admin/new-game': return ok(await adminNewGame(store));
+      case 'POST /admin/new-game': return ok(await adminNewGame(store, mailer));
+      case 'GET /admin/games': return ok(await adminListGames(store, mailer));
+      case 'GET /admin/games/pdf': return { status: 200, pdf: await adminGamePdf(store, query) };
+      case 'POST /admin/games/delete': return ok(await adminDeleteGame(store, body));
       case 'GET /admin/spotify/status': return ok(await spotifyStatus(store));
       case 'POST /admin/spotify/disconnect': return ok(await spotifyDisconnect(store));
       case 'GET /admin/playlists': return ok(await adminListPlaylists(store));
