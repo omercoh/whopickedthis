@@ -749,7 +749,8 @@ test('the current game has a name that players see and the archive keeps', async
   await c.admin('POST', '/game-name', { name: ' Party ' });
   assert.equal(await seen('Newcomer'), 'Party'); // while picking a song, even before registering
 
-  for (const name of ['Ana', 'Ben', 'Cy']) await c.post('/join', { name, url: SP(name) }); // auto-starts
+  for (const name of ['Ana', 'Ben', 'Cy']) await c.post('/join', { name, url: SP(name) });
+  await c.admin('POST', '/status', { status: 'live' });
   assert.equal(await seen(), 'Party');
   assert.match(names[0], /Party$/);
   await c.admin('POST', '/status', { status: 'finished' });
@@ -813,4 +814,27 @@ test('archive: a playlist can be created or refreshed later', async () => {
   assert.equal(replaced.length, 1);
   assert.equal(await urlOf(id), 'https://open.spotify.com/playlist/pl2');
   assert.equal(await urlOf(newer), 'https://open.spotify.com/playlist/pl1');
+});
+
+test('auto-start: people adding themselves never start the game; the host or a listed player does', async () => {
+  const c = client(memoryStore());
+  const status = async () => (await c.get('/status')).data.status;
+  for (const name of ['Ana', 'Ben', 'Cy', 'Dee']) {
+    await c.post('/join', { name, url: SP(name) });
+    assert.equal(await status(), 'setup');
+  }
+  await c.post('/join', { name: 'Dee', url: SP('changed') }); // editing doesn't either
+  assert.equal(await status(), 'setup');
+
+  // someone is still missing: a new self-added player changes nothing...
+  await c.admin('POST', '/entry', { name: 'Eve' });
+  await c.post('/join', { name: 'Fay', url: SP('f') });
+  assert.equal(await status(), 'setup');
+  // ...and the listed player completing the list starts it
+  await c.post('/join', { name: 'Eve', url: SP('e') });
+  assert.equal(await status(), 'live');
+
+  const manual = client(memoryStore());
+  for (const name of ['Ana', 'Ben', 'Cy']) await manual.post('/join', { name, url: SP(name) });
+  assert.equal((await manual.admin('POST', '/status', { status: 'live' })).status, 200);
 });
