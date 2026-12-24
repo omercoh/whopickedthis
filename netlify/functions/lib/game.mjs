@@ -196,8 +196,8 @@ async function renderGamePdf(game, playlist) {
   return gamePdf(game, playlist);
 }
 
-// Saves the finished game to the archive, once per game: reopening and ending
-// it again changes nothing, since songs are locked from the moment it starts.
+// Saves the finished game to the archive, once per ending. Reopening a game
+// gives it a new id, so ending it again adds a separate record.
 async function ensureArchived(store, mailer) {
   const meta = await getMeta(store);
   if (meta.status !== 'finished' || meta.archived) return;
@@ -518,7 +518,11 @@ async function adminSetStatus(store, body, spotifyApi, mailer) {
     return { ok: true, status: next };
   }
   if (next === 'live' && from === 'finished') {
-    // reopen: keep submissions and the game's existing playlist
+    // reopen: keep submissions and the game's existing playlist, but archive
+    // the next ending as a new record
+    await ensureArchived(store, mailer);
+    await store.setJSON('meta', { ...meta, status: next, gameId: newGameId(), archived: false });
+    return { ok: true, status: next };
   } else if (next === 'finished' && from === 'live') {
     // reveal: keep the game's existing playlist
     await finishGame(store, meta, mailer);
@@ -531,8 +535,6 @@ async function adminSetStatus(store, body, spotifyApi, mailer) {
   } else {
     throw new HttpError(409, 'השינוי הזה לא אפשרי מהמצב הנוכחי.');
   }
-  await store.setJSON('meta', { ...meta, status: next });
-  return { ok: true, status: next };
 }
 
 async function adminResetGuess(store, body) {

@@ -548,7 +548,7 @@ async function liveGame({ store = memoryStore(), mailer, spotifyApi } = {}) {
 }
 const archive = async (c) => (await c.admin('GET', '/games')).data.games;
 
-test('archive: a finished game is saved once, without guesses or scores, and emailed as a PDF', async () => {
+test('archive: a finished game is saved without guesses or scores, and emailed as a PDF', async () => {
   const mailer = fakeMailer();
   const c = await liveGame({ mailer });
   assert.equal((await archive(c)).length, 0); // still running
@@ -563,18 +563,21 @@ test('archive: a finished game is saved once, without guesses or scores, and ema
   assert.equal(mailer.sent.length, 1);
   assert.equal(mailer.sent[0].pdf.subarray(0, 5).toString(), '%PDF-');
 
-  // reopening and ending the same game neither duplicates nor re-sends it
+  // reopening and ending it again adds a new record, with its own PDF and email
   await c.admin('POST', '/status', { status: 'live' });
   await c.admin('POST', '/status', { status: 'finished' });
-  assert.equal((await archive(c)).length, 1);
-  assert.equal(mailer.sent.length, 1);
+  const reopened = await archive(c);
+  assert.equal(reopened.length, 2);
+  assert.ok(reopened.every((g) => g.emailedAt));
+  assert.equal(mailer.sent.length, 2);
+  assert.notEqual(mailer.sent[0].game.id, mailer.sent[1].game.id);
 
-  // it outlives the current game, and the next game gets its own entry
+  // they outlive the current game, and the next game gets its own entry
   await c.admin('POST', '/status', { status: 'setup' });
   await c.admin('POST', '/status', { status: 'live' });
   await c.admin('POST', '/status', { status: 'finished' });
   await c.admin('POST', '/new-game', {});
-  assert.equal((await archive(c)).length, 2);
+  assert.equal((await archive(c)).length, 3);
 });
 
 test('archive: a game that ends by itself is saved; an abandoned one is not', async () => {
@@ -638,8 +641,6 @@ test('archive: PDF download, playlist link, and permanent delete', async () => {
   assert.equal(game.playlist, null);
 
   assert.equal((await c.admin('POST', '/games/delete', { id: game.id })).status, 200);
-  await c.admin('POST', '/status', { status: 'live' });
-  await c.admin('POST', '/status', { status: 'finished' });
   assert.equal((await archive(c)).length, 0); // deleted for good
   assert.equal((await c.admin('GET', '/games/pdf', undefined, { id: game.id })).status, 404);
 });

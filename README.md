@@ -10,7 +10,7 @@ A party quiz. Everyone picks one song (a Spotify or YouTube link). When the host
 
 ### Game archive
 
-Every game that ends is saved to the archive: its songs and who picked each one (no answers or scores). The host's Game archive tab lists all past games. Click one to see its songs with their links, download it as a PDF, open its Spotify playlist if it has one, or delete it for good.
+Every game that ends is saved to the archive: its songs and who picked each one (no answers or scores). Reopening a game and ending it again adds a new record; delete the outdated one if you don't need it. The host's Game archive tab lists all past games. Click one to see its songs with their links, download it as a PDF, open its Spotify playlist if it has one, or delete it for good.
 
 There are no accounts. Names are unique (case-insensitive). The host view is protected by a single host code.
 
