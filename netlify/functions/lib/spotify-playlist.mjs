@@ -90,6 +90,15 @@ export async function addTracks(accessToken, playlistId, uris) {
   }
 }
 
+// PUT swaps out the whole track list, for up to 100 tracks; the rest is appended.
+export async function replaceTracks(accessToken, playlistId, uris) {
+  await spotifyApi(accessToken, `/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+    method: 'PUT',
+    body: JSON.stringify({ uris: uris.slice(0, 100) }),
+  });
+  await addTracks(accessToken, playlistId, uris.slice(100));
+}
+
 export async function renamePlaylist(accessToken, playlistId, name) {
   await spotifyApi(accessToken, `/playlists/${encodeURIComponent(playlistId)}`, {
     method: 'PUT',

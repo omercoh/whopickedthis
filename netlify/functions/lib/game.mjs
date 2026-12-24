@@ -159,17 +159,38 @@ async function ensureSpotifyAccessToken(store, spotifyApi) {
   return accessToken;
 }
 
+const spotifyTrackUris = (entries, spotifyApi) =>
+  entries
+    .filter((e) => e.platform === 'spotify')
+    .map((e) => spotifyApi.extractTrackId(e.url))
+    .filter(Boolean)
+    .map((id) => `spotify:track:${id}`);
+
+// Best-effort: makes the running game's playlist match its songs again.
+// Returns false only if there is a playlist and it could not be updated.
+async function syncGamePlaylist(store, playlistId, spotifyApi) {
+  const record = playlistId ? await store.get(playlistKey(playlistId), { type: 'json' }) : null;
+  if (!record) return true;
+  try {
+    const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
+    if (!accessToken) return false;
+    const trackUris = spotifyTrackUris(await loadEntries(store), spotifyApi);
+    await spotifyApi.replaceTracks(accessToken, playlistId, trackUris);
+    await store.setJSON(playlistKey(playlistId), { ...record, trackCount: trackUris.length });
+    return true;
+  } catch (err) {
+    console.warn('playlist update failed', err?.message || err);
+    return false;
+  }
+}
+
 // Best-effort: returns null (no playlist this round) whenever nothing is
 // connected or there's nothing Spotify to add - never throws for those cases.
 async function createGamePlaylist(store, entries, spotifyApi) {
   const auth = await getSpotifyAuth(store);
   if (!auth) return null;
 
-  const trackUris = entries
-    .filter((e) => e.platform === 'spotify')
-    .map((e) => spotifyApi.extractTrackId(e.url))
-    .filter(Boolean)
-    .map((id) => `spotify:track:${id}`);
+  const trackUris = spotifyTrackUris(entries, spotifyApi);
   if (!trackUris.length) return null;
 
   const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
@@ -541,6 +562,29 @@ async function adminSaveEntry(store, body, fetchMeta) {
   return { ok: true };
 }
 
+// Swaps one player's song while the quiz is running (or reopened). The song id
+// stays, so answers and track numbers are untouched.
+async function adminChangeSong(store, body, fetchMeta, spotifyApi) {
+  const meta = await getMeta(store);
+  if (meta.status !== 'live') throw new HttpError(409, 'אפשר להחליף שיר כך רק כשהחידון פעיל.');
+  const { url, platform } = parseSongUrl(body?.url);
+  const entry = findEntry(await loadEntries(store), body?.name);
+  if (!entry) throw new HttpError(404, 'השחקן הזה כבר לא קיים.');
+  if (entry.url === url && hasMeta(entry)) return { ok: true, playlistUpdated: true };
+
+  const info = await fetchMeta(url, platform);
+  const { n, ...stored } = entry;
+  await store.setJSON(entryKey(entry.name), {
+    ...stored,
+    url,
+    platform,
+    title: info?.title ?? null,
+    artist: info?.artist ?? null,
+    image: info?.image ?? null,
+  });
+  return { ok: true, playlistUpdated: await syncGamePlaylist(store, meta.playlistId, spotifyApi) };
+}
+
 async function adminDeleteEntry(store, body) {
   const meta = await getMeta(store);
   if (meta.status !== 'setup') throw new HttpError(409, 'אפשר להסיר שחקנים רק לפני תחילת החידון.');
@@ -728,6 +772,7 @@ export async function handle(
       case 'GET /spotify/callback': return redirect(await spotifyCallback(store, query, origin, spotifyApi));
       case 'GET /admin/overview': return ok(await adminOverview(store));
       case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta));
+      case 'POST /admin/entry/song': return ok(await adminChangeSong(store, body, fetchMeta, spotifyApi));
       case 'POST /admin/entry/delete': return ok(await adminDeleteEntry(store, body));
       case 'POST /admin/status': return ok(await adminSetStatus(store, body, spotifyApi, mailer));
       case 'POST /admin/reset-guess': return ok(await adminResetGuess(store, body));

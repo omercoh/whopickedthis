@@ -8,6 +8,10 @@ A party quiz. Everyone picks one song (a Spotify or YouTube link). When the host
 2. **Live.** The host presses *Start quiz*. Each player enters their name, taps *Listen* on a track to open it in Spotify or YouTube, and picks who chose it. Their own song is skipped. Each person can be matched to one song only.
 3. **Finished.** The host presses *End game and show results*. Each player enters their name again and sees only their own score and which answers were right or wrong. The host's Selections tab shows everyone's answers and scores at any time.
 
+### Fixing a song mid-game
+
+While the quiz is running, the host can still replace a player's song in the Players and songs tab. Submitted answers are kept, and the game's Spotify playlist is updated. To fix a song after the game ended, reopen the quiz first; ending it again adds a corrected record to the archive.
+
 ### Starting over
 
 *Reset game* keeps the players but clears their songs and answers, so everyone picks a new song. *Remove all players* clears the players too. A finished game stays in the archive either way; one that hasn't ended is not saved.

@@ -511,10 +511,16 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     if (d.status === 'setup') renderSetup(d);
     else if (d.status === 'live') (d.submitted ? renderWaiting(d) : renderQuiz(d));
     else renderFinished(d);
-    const sig = (x) => [x.status, x.submitted, x.registered, x.url].join('|');
+    const sig = (x) => [x.status, x.submitted, x.registered, x.url, ...(x.songs || []).map((s) => s.url)].join('|');
     startPoll(async () => {
       const next = await api('/login', { method: 'POST', body: { name: d.name } });
-      if (sig(next) !== sig(current)) show(next);
+      if (sig(next) !== sig(current)) {
+        // The host swapped a song mid-quiz: refresh without losing the player's place.
+        const swapped = next.status === 'live' && current.status === 'live' && next.submitted === current.submitted;
+        const scrollY = window.scrollY;
+        show(next);
+        if (swapped) window.scrollTo(0, scrollY);
+      }
       else if (next.status === 'setup') { current = next; updateChips(next.players); }
     }, 5000);
   }
@@ -884,6 +890,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 
   function playersTab(d) {
     const setup = d.status === 'setup';
+    const live = d.status === 'live';
     const list = [...d.entries].sort(byName);
     const add = setup ? `
       <form class="panel grid2" data-form="entry" autocomplete="off">
@@ -898,19 +905,22 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
           </details>
         </div>
         <button class="btn" type="submit">הוספת שחקן</button>
-      </form>` : `<p class="muted small">השירים נעולים בזמן שהחידון פעיל. ״איפוס משחק״ מוחק את השירים והתשובות ומתחיל לאסוף שירים מחדש מאותם שחקנים.</p>`;
+      </form>` : `<p class="muted small">${live
+      ? 'אפשר להחליף שיר גם בזמן שהחידון פעיל. תשובות שכבר הוגשו נשמרות.'
+      : 'המשחק הסתיים והשירים נעולים. כדי להחליף שיר, פתחו מחדש את החידון.'}</p>`;
     const rows = list.map((e) => {
-      if (setup && admin.editing === nk(e.name)) {
-        return `<li class="entry"><form data-form="entry" autocomplete="off">
-          <input type="hidden" name="oldName" value="${esc(e.name)}">
-          <div><label for="edit-name">שם השחקן</label><input id="edit-name" name="name" maxlength="30" required value="${esc(e.name)}" dir="auto"></div>
+      if ((setup || live) && admin.editing === nk(e.name)) {
+        return `<li class="entry"><form data-form="${live ? 'song' : 'entry'}" autocomplete="off">
+          ${live ? `<input type="hidden" name="name" value="${esc(e.name)}"><span class="who">${esc(e.name)}</span>`
+            : `<input type="hidden" name="oldName" value="${esc(e.name)}">
+          <div><label for="edit-name">שם השחקן</label><input id="edit-name" name="name" maxlength="30" required value="${esc(e.name)}" dir="auto"></div>`}
           <div class="song-picker" data-url-field="edit-url">
             <label for="search-edit-url">שיר</label>
             <input id="search-edit-url" class="song-search-input" type="text" autocomplete="off" placeholder="הקלידו שם שיר או אמן…" value="${e.url ? esc(songLabel(e)) : ''}">
             <ul class="song-search-results" hidden></ul>
             <details class="song-link-fallback" ${e.url ? '' : 'open'}>
               <summary>או הדביקו קישור ישירות</summary>
-              <input id="edit-url" name="url" type="url" placeholder="https://… (לא חובה)" value="${esc(e.url)}" dir="ltr">
+              <input id="edit-url" name="url" type="url" placeholder="https://…${live ? '' : ' (לא חובה)'}" ${live ? 'required' : ''} value="${esc(e.url)}" dir="ltr">
             </details>
           </div>
           <div class="actions"><button class="btn sm" type="submit">שמירה</button>
@@ -919,7 +929,9 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       const controls = setup
         ? `<div class="actions"><button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">עריכה</button>
            <button class="btn ghost danger sm" data-action="delete" data-name="${esc(e.name)}">הסרה</button></div>`
-        : trackNumber(e);
+        : live
+          ? `<div class="actions" style="align-items:center">${trackNumber(e)}<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">החלפת שיר</button></div>`
+          : trackNumber(e);
       return entryRow(e, controls);
     }).join('');
     return `<div class="stack">${add}<ul class="entry-list">${rows || '<li class="muted">אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.</li>'}</ul></div>`;
@@ -1165,7 +1177,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       if (admin.tab === 'archive') await loadArchiveTab();
       drawAdmin();
     }
-    else if (act === 'edit') { admin.editing = nk(name); drawAdmin(); const i = $('#edit-name'); if (i) i.focus(); }
+    else if (act === 'edit') { admin.editing = nk(name); drawAdmin(); const i = $('#edit-name') || $('#search-edit-url'); if (i) { i.focus(); i.select(); } }
     else if (act === 'cancel-edit') { admin.editing = null; drawAdmin(); }
     else if (act === 'signout') { adminCode = ''; session.del('wpt-admin'); stopPoll(); renderAdminLogin(); }
     else if (act === 'copy') {
@@ -1251,6 +1263,16 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       const body = { name: fd.get('name'), url: fd.get('url') };
       if (fd.get('oldName')) body.oldName = fd.get('oldName');
       mutate(() => api('/admin/entry', { method: 'POST', admin: true, body }).then(() => { admin.editing = null; }), body.oldName ? 'נשמר' : 'השחקן נוסף');
+      return;
+    }
+    const songForm = e.target.closest('form[data-form="song"]');
+    if (songForm) {
+      e.preventDefault();
+      const fd = new FormData(songForm);
+      const body = { name: fd.get('name'), url: fd.get('url') };
+      let playlistUpdated = true;
+      mutate(() => api('/admin/entry/song', { method: 'POST', admin: true, body }).then((r) => { admin.editing = null; playlistUpdated = r.playlistUpdated; }))
+        .then(() => { if (admin.editing === null) toast(playlistUpdated ? 'השיר הוחלף' : 'השיר הוחלף, אבל לא הצלחנו לעדכן את הפלייליסט בספוטיפיי'); });
       return;
     }
     const gameForm = e.target.closest('form[data-form="game-rename"]');
