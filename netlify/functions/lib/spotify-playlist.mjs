@@ -60,9 +60,13 @@ async function spotifyApi(accessToken, path, opts = {}) {
     ...opts,
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', ...opts.headers },
   });
-  if (!res.ok) throw new Error(`spotify api ${path} failed: ${res.status}`);
-  if (res.status === 204) return null;
-  return res.json();
+  const text = await res.text(); // some calls succeed with an empty body
+  if (!res.ok) {
+    const err = new Error(`spotify api ${opts.method || 'GET'} ${path} failed: ${res.status} ${text.slice(0, 300)}`);
+    err.spotifyStatus = res.status;
+    throw err;
+  }
+  return text ? JSON.parse(text) : null;
 }
 
 export async function getCurrentUser(accessToken) {
@@ -70,8 +74,8 @@ export async function getCurrentUser(accessToken) {
   return { id: data.id, displayName: data.display_name || data.id };
 }
 
-export async function createPlaylist(accessToken, userId, name) {
-  const data = await spotifyApi(accessToken, `/users/${encodeURIComponent(userId)}/playlists`, {
+export async function createPlaylist(accessToken, name) {
+  const data = await spotifyApi(accessToken, '/me/playlists', {
     method: 'POST',
     body: JSON.stringify({ name, public: false, description: 'מי בחר את זה - כל השירים של המשחק הזה' }),
   });
@@ -83,7 +87,7 @@ export async function createPlaylist(accessToken, userId, name) {
 export async function addTracks(accessToken, playlistId, uris) {
   for (let i = 0; i < uris.length; i += 100) {
     const chunk = uris.slice(i, i + 100);
-    await spotifyApi(accessToken, `/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+    await spotifyApi(accessToken, `/playlists/${encodeURIComponent(playlistId)}/items`, {
       method: 'POST',
       body: JSON.stringify({ uris: chunk }),
     });
@@ -92,7 +96,7 @@ export async function addTracks(accessToken, playlistId, uris) {
 
 // PUT swaps out the whole track list, for up to 100 tracks; the rest is appended.
 export async function replaceTracks(accessToken, playlistId, uris) {
-  await spotifyApi(accessToken, `/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+  await spotifyApi(accessToken, `/playlists/${encodeURIComponent(playlistId)}/items`, {
     method: 'PUT',
     body: JSON.stringify({ uris: uris.slice(0, 100) }),
   });
@@ -106,10 +110,10 @@ export async function renamePlaylist(accessToken, playlistId, name) {
   });
 }
 
-// Spotify's API has no true "delete"; unfollowing removes it from the
-// account, which is the closest equivalent.
+// Spotify's API has no true "delete"; removing it from the
+// account's library is the closest equivalent.
 export async function unfollowPlaylist(accessToken, playlistId) {
-  await spotifyApi(accessToken, `/playlists/${encodeURIComponent(playlistId)}/followers`, { method: 'DELETE' });
+  await spotifyApi(accessToken, `/me/library?uris=${encodeURIComponent(`spotify:playlist:${playlistId}`)}`, { method: 'DELETE' });
 }
 
 // Matches a track ID out of any open.spotify.com track URL, including
