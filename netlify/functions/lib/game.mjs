@@ -517,10 +517,11 @@ async function join(store, body, fetchMeta, spotifyApi) {
     createdAt: existing?.createdAt ?? Date.now(),
   });
 
-  // Auto-start: only when *this* player just added their first song (not an
-  // edit of an existing one), and that was the last song the game needed.
-  // Admin-side entry edits never trigger this.
-  if (!hadSongBefore) {
+  // Auto-start: only when a player who was already on the list just added
+  // their missing song, and that was the last one the game needed. People who
+  // add themselves never trigger it, since more may still be on their way; the
+  // host starts those games. Admin-side entry edits never trigger it either.
+  if (existing && !hadSongBefore) {
     const updatedEntries = await loadEntries(store);
     const readyToStart = updatedEntries.length >= MIN_PLAYERS && updatedEntries.every((e) => !!e.url);
     if (readyToStart) await startGame(store, updatedEntries, spotifyApi);
