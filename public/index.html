@@ -928,6 +928,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   }
   const trackNumber = (e) => `<span class="small muted">שיר מס׳ ${e.n}</span>`;
 
+  const MIN_SONGS_SHOWN = 3;
+
   function playersTab(d) {
     const setup = d.status === 'setup';
     const live = d.status === 'live';
@@ -979,13 +981,17 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         <span class="link${e.url ? '' : ' waiting-song'}">${e.url ? 'הוסיף/ה שיר' : 'עדיין לא הוסיף/ה שיר'}</span></div>${own}</li>`;
     }).join('');
     if (!admin.reveal && list.length) {
-      const songs = d.entries.filter((e) => e.url)
+      // With only a song or two it is obvious whose they are, so don't show them.
+      // Counts songs, not players: one song next to one "added" player gives it away.
+      const withSong = d.entries.filter((e) => e.url);
+      const tooFew = withSong.length < MIN_SONGS_SHOWN;
+      const songs = tooFew ? '' : withSong
         .sort((a, b) => songLabel(a).localeCompare(songLabel(b), undefined, { sensitivity: 'base', numeric: true }))
         .map((e) => `<li class="entry"><a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a></li>`)
         .join('');
       return `<div class="stack">${add}${spoilerBar()}<div class="split-lists">
         <div><h3>שחקנים</h3><ul class="entry-list">${rows}</ul></div>
-        <div><h3>שירים</h3><ul class="entry-list">${songs || '<li class="muted">עדיין אין שירים.</li>'}</ul></div>
+        <div><h3>שירים</h3><ul class="entry-list">${songs || `<li class="muted">${withSong.length ? `השירים מוסתרים עד שיהיו לפחות ${MIN_SONGS_SHOWN}, כדי שלא יהיה ברור מי בחר מה.` : 'עדיין אין שירים.'}</li>`}</ul></div>
       </div></div>`;
     }
     return `<div class="stack">${add}${list.length ? spoilerBar() : ''}<ul class="entry-list">${rows || '<li class="muted">אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.</li>'}</ul></div>`;
