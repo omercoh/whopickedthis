@@ -18,7 +18,6 @@ export async function sendGame(game, pdf) {
     headers: {
       authorization: `Bearer ${process.env.RESEND_API_KEY}`,
       'content-type': 'application/json',
-      'idempotency-key': `game-${game.id}`,
     },
     body: JSON.stringify({
       from: process.env.EMAIL_FROM || DEFAULT_FROM,

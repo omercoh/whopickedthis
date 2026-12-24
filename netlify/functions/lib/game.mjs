@@ -215,19 +215,23 @@ async function ensureArchived(store, mailer) {
   };
   await store.setJSON(gameKey(game.id), game);
   await store.setJSON('meta', { ...meta, gameId: game.id, archived: true });
-  await emailGame(store, game, mailer);
+  await autoEmailGame(store, game, mailer);
 }
 
-// Best-effort: the game is already saved, and its PDF can always be downloaded.
 async function emailGame(store, game, mailer) {
+  const playlist = await currentPlaylistInfo(store, game);
+  await mailer.sendGame(game, await renderGamePdf(game, playlist));
+  // Skip the update if the host deleted the game in the meantime.
+  if (await store.get(gameKey(game.id), { type: 'json' })) {
+    await store.setJSON(gameKey(game.id), { ...game, emailedAt: Date.now() });
+  }
+}
+
+// Best-effort: the game is already saved, and the host can send it again.
+async function autoEmailGame(store, game, mailer) {
   if (!mailer.isConfigured()) return;
   try {
-    const playlist = await currentPlaylistInfo(store, game);
-    await mailer.sendGame(game, await renderGamePdf(game, playlist));
-    // Skip the update if the host deleted the game in the meantime.
-    if (await store.get(gameKey(game.id), { type: 'json' })) {
-      await store.setJSON(gameKey(game.id), { ...game, emailedAt: Date.now() });
-    }
+    await emailGame(store, game, mailer);
   } catch (err) {
     console.warn('emailing the game failed', err?.message || err);
   }
@@ -254,9 +258,28 @@ async function adminListGames(store, mailer) {
   };
 }
 
-async function adminGamePdf(store, query) {
-  const game = query?.id ? await store.get(gameKey(query.id), { type: 'json' }) : null;
+async function getArchivedGame(store, id) {
+  const game = id ? await store.get(gameKey(id), { type: 'json' }) : null;
   if (!game) throw new HttpError(404, 'המשחק לא נמצא בארכיון.');
+  return game;
+}
+
+async function adminEmailGame(store, body, mailer) {
+  const game = await getArchivedGame(store, body?.id);
+  if (!mailer.isConfigured()) {
+    throw new HttpError(409, 'שליחת מיילים לא מוגדרת. הוסיפו RESEND_API_KEY ו-ARCHIVE_EMAIL ב-Netlify ופרסמו מחדש.');
+  }
+  try {
+    await emailGame(store, game, mailer);
+  } catch (err) {
+    console.warn('emailing the game failed', err?.message || err);
+    throw new HttpError(502, 'שליחת המייל נכשלה. נסו שוב, או הורידו את ה-PDF.');
+  }
+  return { ok: true };
+}
+
+async function adminGamePdf(store, query) {
+  const game = await getArchivedGame(store, query?.id);
   return renderGamePdf(game, await currentPlaylistInfo(store, game));
 }
 
@@ -685,6 +708,7 @@ export async function handle(
       case 'POST /admin/new-game': return ok(await adminNewGame(store, mailer));
       case 'GET /admin/games': return ok(await adminListGames(store, mailer));
       case 'GET /admin/games/pdf': return { status: 200, pdf: await adminGamePdf(store, query) };
+      case 'POST /admin/games/email': return ok(await adminEmailGame(store, body, mailer));
       case 'POST /admin/games/delete': return ok(await adminDeleteGame(store, body));
       case 'GET /admin/spotify/status': return ok(await spotifyStatus(store));
       case 'POST /admin/spotify/disconnect': return ok(await spotifyDisconnect(store));

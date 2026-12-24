@@ -599,6 +599,24 @@ test('archive: email problems never lose the game', async () => {
   assert.equal(games[0].emailedAt, null);
 });
 
+test('archive: the host can email any saved game again', async () => {
+  const store = memoryStore();
+  const as = (mailer) => client(store, stubMeta, stubSearch, undefined, ORIGIN, mailer);
+  const c = await liveGame({ store, mailer: fakeMailer({ fail: true }) });
+  await c.admin('POST', '/status', { status: 'finished' });
+  const [{ id }] = await archive(c);
+
+  assert.equal((await c.admin('POST', '/games/email', { id })).status, 502);
+  assert.equal((await as(fakeMailer({ configured: false })).admin('POST', '/games/email', { id })).status, 409);
+
+  const mailer = fakeMailer();
+  assert.equal((await as(mailer).admin('POST', '/games/email', { id: 'nope' })).status, 404);
+  assert.equal((await as(mailer).admin('POST', '/games/email', { id })).status, 200);
+  assert.equal((await as(mailer).admin('POST', '/games/email', { id })).status, 200); // as often as they like
+  assert.equal(mailer.sent.length, 2);
+  assert.ok((await archive(c))[0].emailedAt);
+});
+
 test('archive: a failed save does not block ending the game, and is retried', async () => {
   const store = memoryStore();
   const c = await liveGame({ store });

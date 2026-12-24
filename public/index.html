@@ -1000,6 +1000,7 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
     const buttons = (g) => `<div class="actions">
       ${g.playlist ? `<a class="btn ghost sm" href="${esc(safeUrl(g.playlist.url))}" target="_blank" rel="noopener noreferrer">פלייליסט</a>` : ''}
       <button class="btn ghost sm" type="button" data-action="game-pdf" data-id="${esc(g.id)}">הורדת PDF</button>
+      <button class="btn ghost sm" type="button" data-action="email-game" data-id="${esc(g.id)}">שליחה למייל</button>
       <button class="btn ghost danger sm" type="button" data-action="delete-game" data-id="${esc(g.id)}">מחיקה</button>
     </div>`;
 
@@ -1204,6 +1205,11 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
     else if (act === 'open-game') { admin.openGame = el.dataset.id; drawAdmin(); }
     else if (act === 'close-game') { admin.openGame = null; drawAdmin(); }
     else if (act === 'game-pdf') { downloadGamePdf(el); }
+    else if (act === 'email-game') {
+      setBusy(el, true, 'שולחים…');
+      await mutate(() => api('/admin/games/email', { method: 'POST', admin: true, body: { id: el.dataset.id } }), 'ה-PDF נשלח למייל');
+      setBusy(el, false);
+    }
     else if (act === 'delete-game') {
       const id = el.dataset.id;
       if (await askConfirm({ title: 'למחוק את המשחק לתמיד?', body: 'רשימת השירים והבוחרים תימחק מהארכיון, ואי אפשר לשחזר אותה. הפלייליסט בספוטיפיי לא יימחק.', ok: 'מחיקה לתמיד', danger: true })) {
