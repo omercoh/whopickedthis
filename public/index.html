@@ -68,11 +68,19 @@ a { color: inherit; }
 /* top bar */
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .brand { font: 800 1.1rem var(--display); letter-spacing: -0.01em; text-decoration: none; }
+.lang-row { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.lang-btn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; cursor: pointer;
+  font: 700 .95rem 'Figtree', system-ui, sans-serif; color: var(--ink); background: var(--card);
+  border: 2px solid var(--line); border-radius: 999px;
+}
+.lang-btn:hover { border-color: var(--ink); }
+.flag { width: 28px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px var(--line); flex: none; }
 .linkbtn { background: none; border: 0; padding: 4px 0; font: inherit; color: var(--muted); text-decoration: underline; cursor: pointer; }
 
 /* hero */
 .hero { position: relative; overflow: hidden; background: var(--card); border: 2px solid var(--ink); border-radius: 24px; padding: 28px 22px 24px; }
-.hero h1 { position: relative; z-index: 1; font-size: clamp(2.3rem, 10vw, 4rem); font-weight: 800; }
+.hero h1 { position: relative; z-index: 1; padding-inline-end: 68px; font-size: clamp(2.3rem, 10vw, 4rem); font-weight: 800; }
 .hero p { position: relative; z-index: 1; max-width: 30ch; margin: 14px 0 0; color: var(--muted); }
 .disc {
   position: absolute; z-index: 0; top: -64px; inset-inline-end: -64px; width: 156px; height: 156px; border-radius: 50%;
@@ -297,18 +305,128 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+  /* ---------- translation ---------- */
+  // Hebrew is the source language: t('טקסט') looks up its English version, and
+  // {0}, {1} are filled in from the arguments. The host view is always Hebrew.
+  const EN = {
+    'מי בחר את זה?': 'Who picked this?',
+    'מי בחר את השיר הזה?': 'Who picked this song?',
+    'כל אחד בחר בסתר שיר אחד. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.': 'Everyone secretly picked one song. Listen to them all, then match each song to the person who picked it.',
+    'השם שלך': 'Your name',
+    'המשך': 'Continue',
+    'כניסת מנחה': 'Host login',
+    'אוספים שירים': 'Collecting songs',
+    'החידון פעיל': 'Quiz in progress',
+    'התוצאות התקבלו': 'Results are in',
+    'משחקים בתור {0}': 'Playing as {0}',
+    'החלפה': 'Switch',
+    'אישור': 'OK',
+    'ביטול': 'Cancel',
+    'עובד…': 'Working…',
+    'בודק…': 'Checking…',
+    'שומר…': 'Saving…',
+    'שולח…': 'Sending…',
+    'מחפש…': 'Searching…',
+    'חיפוש שיר בספוטיפיי': 'Search for a song on Spotify',
+    'הקלידו שם שיר או אמן…': 'Type a song or artist…',
+    'לא נמצאו שירים. אפשר להדביק קישור ידנית.': 'No songs found. You can paste a link instead.',
+    'החיפוש לא הצליח. אפשר להדביק קישור ידנית.': 'The search didn\'t work. You can paste a link instead.',
+    'או הדביקו קישור ישירות (Spotify או YouTube)': 'Or paste a link (Spotify or YouTube)',
+    'נרשמת, {0}': 'You\'re in, {0}',
+    'היי {0}, נשאר רק להוסיף שיר': 'Hi {0}, just add your song',
+    'היי {0}, הוסיפו את השיר שלכם': 'Hi {0}, add your song',
+    'השיר שלך:': 'Your song:',
+    'המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.': 'The host already added you to the game. Pick a song the others might not guess is yours: search for it below, or paste a Spotify or YouTube link.',
+    'בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.': 'Pick a song the others might not guess is yours: search for it below, or paste a Spotify or YouTube link.',
+    'עדכון השיר שלי': 'Update my song',
+    'שמירת השיר שלי': 'Save my song',
+    'השיר נשמר': 'Song saved',
+    'הוספת השיר שלך': 'Add your song',
+    'מי כבר הצטרף': 'Who has joined',
+    'אף אחד עדיין': 'No one yet',
+    'המנחה מתחיל את החידון ברגע שכולם הצטרפו. הדף הזה מתעדכן לבד.': 'The host starts the quiz once everyone has joined. This page updates by itself.',
+    'שיר מס׳ {0}': 'Song {0}',
+    'פלייליסט המשחק בספוטיפיי: {0}': 'Game playlist on Spotify: {0}',
+    'האזנה ב-{0}': 'Listen on {0}',
+    'רשת': 'the web',
+    'התאמת השירים': 'Match the songs',
+    'התאימו כל שיר': 'Match every song',
+    'הקישו האזנה כדי לשמוע כל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.': 'Tap Listen to hear a song, then choose who picked it. Each person goes with only one song, and yours is already marked.',
+    'בחרת בשיר הזה. דלגו עליו.': 'You picked this one. Skip it.',
+    'מי בחר את {0}?': 'Who picked {0}?',
+    'בחרו אדם': 'Choose a person',
+    '{0} מתוך {1} הותאמו': '{0} of {1} matched',
+    'נעילת התשובות שלי': 'Lock in my answers',
+    'לנעול את התשובות שלכם?': 'Lock in your answers?',
+    'לא תוכלו לשנות אותן אחרי זה. התוצאות יופיעו כשהמנחה יסיים את המשחק.': 'You won\'t be able to change them. Results appear when the host ends the game.',
+    'נעילת התשובות': 'Lock in answers',
+    'התשובות ננעלו': 'Answers locked in',
+    'יפה מאוד, {0}. הניקוד והתשובות הנכונות יופיעו כאן ברגע שהמנחה יסיים את המשחק.': 'Nice work, {0}. Your score and the right answers will appear here as soon as the host ends the game.',
+    'השאירו את הדף הזה פתוח. הוא מתעדכן לבד.': 'Keep this page open. It updates by itself.',
+    'טבלת התוצאות': 'Leaderboard',
+    'עדיין לא הגיש/ה': 'No answers yet',
+    'המשחק נגמר': 'Game over',
+    'המשחק הסתיים': 'The game is over',
+    'לא נעלתם תשובות בסבב הזה, אז אין ניקוד להציג לכם. הנה איך כולם הסתדרו:': 'You didn\'t lock in answers this round, so there\'s no score to show. Here\'s how everyone did:',
+    'הניקוד שלכם': 'Your score',
+    'ניקוד: {0}': 'Score: {0}',
+    'כל התשובות נכונות. חשוד כמה שאתם טובים.': 'Every answer right. Suspiciously good.',
+    'אף תשובה לא נכונה. החברים שלכם מסתוריים.': 'Not one right. Your friends are a mystery.',
+    'אוזן מוצקה לטעם של החברים שלכם.': 'You have a good ear for your friends\' taste.',
+    'יש עוד מקום להכיר את החברים שלכם טוב יותר.': 'There\'s room to get to know your friends better.',
+    '<strong>שלכם.</strong> בחרתם בשיר הזה.': '<strong>Yours.</strong> You picked this song.',
+    '<strong>נכון.</strong> {0} בחר/ה בו.': '<strong>Right.</strong> {0} picked it.',
+    '<strong>לא בדיוק.</strong> אמרתם {0}. זה היה {1}.': '<strong>Not quite.</strong> You said {0}. It was {1}.',
+    'אי אפשר להתחבר למשחק. בדקו את החיבור לאינטרנט ונסו שוב.': 'Can\'t reach the game. Check your internet connection and try again.',
+    'משהו השתבש. נסו שוב.': 'Something went wrong. Try again.',
+    // Messages the server sends to players. The wording must match game.mjs and api.mjs.
+    // server:start
+    'משהו השתבש אצלנו. נסו שוב.': 'Something went wrong on our side. Try again.',
+    'בקשה לא תקינה.': 'That request wasn\'t valid.',
+    'הזינו שם.': 'Enter a name.',
+    'שם יכול להכיל עד 30 תווים.': 'A name can be up to 30 characters.',
+    'זה לא נראה כמו קישור. הדביקו את הקישור המלא מ-Spotify או YouTube.': 'That doesn\'t look like a link. Paste the full link from Spotify or YouTube.',
+    'קישורים חייבים להתחיל ב-https://': 'Links must start with https://',
+    'השתמשו בקישור מ-Spotify או YouTube.': 'Use a link from Spotify or YouTube.',
+    'לא מצאנו את השם הזה. בדקו את האיות או בקשו מהמנחה להוסיף אתכם.': 'We couldn\'t find that name. Check the spelling, or ask the host to add you.',
+    'לא מצאנו את השם הזה.': 'We couldn\'t find that name.',
+    'איסוף השירים סגור. בקשו מהמנחה להוסיף אתכם.': 'Song collection is closed. Ask the host to add you.',
+    'המשחק הזה מלא.': 'This game is full.',
+    'החידון לא פתוח לתשובות כרגע.': 'The quiz isn\'t open for answers right now.',
+    'כבר הגשתם את התשובות שלכם.': 'You already sent your answers.',
+    'התאימו כל שיר לפני ההגשה.': 'Match every song before sending.',
+    'כל שחקן יכול להיות מותאם לשיר אחד בלבד.': 'Each player can go with only one song.',
+    // server:end
+  };
+  let playerLang = 'he';
+  try { if (localStorage.getItem('wpt-lang') === 'en') playerLang = 'en'; } catch { /* storage unavailable */ }
+  let uiLang = 'he'; // what the page shows now
+  function applyLang() {
+    uiLang = location.hash === '#admin' ? 'he' : playerLang;
+    document.documentElement.lang = uiLang;
+    document.documentElement.dir = uiLang === 'en' ? 'ltr' : 'rtl';
+  }
+  const t = (he, ...args) =>
+    ((uiLang === 'en' && EN[he]) || he).replace(/\{(\d)\}/g, (_, i) => args[i]);
+
+  // Drawn rather than emoji: Chrome on Windows shows flag emoji as letters.
+  const FLAG_CANADA = '<svg class="flag" viewBox="0 0 9600 4800" aria-hidden="true"><path fill="#fff" d="M0 0h9600v4800H0z"/><path fill="#d52b1e" d="M0 0h2400v4800H0zM7200 0h2400v4800H7200zM4890 4430l-45-863a95 95 0 0 1 111-98l859 151-116-320a65 65 0 0 1 20-73l941-762-212-99a65 65 0 0 1-34-79l186-572-542 115a65 65 0 0 1-73-38l-105-247-423 454a65 65 0 0 1-111-57l204-1052-327 189a65 65 0 0 1-91-27l-332-652-332 652a65 65 0 0 1-91 27l-327-189 204 1052a65 65 0 0 1-111 57l-423-454-105 247a65 65 0 0 1-73 38l-542-115 186 572a65 65 0 0 1-34 79l-212 99 941 762a65 65 0 0 1 20 73l-116 320 859-151a95 95 0 0 1 111 98l-45 863z"/></svg>';
+  const FLAG_ISRAEL = '<svg class="flag" viewBox="0 0 220 110" aria-hidden="true"><path fill="#fff" d="M0 0h220v110H0z"/><path fill="#0038b8" d="M0 10h220v17H0zM0 83h220v17H0z"/><path fill="none" stroke="#0038b8" stroke-width="4" d="M110 34l18.2 31.5H91.800zM110 76L91.800 44.500h36.400z"/></svg>';
+
   /* ---------- helpers ---------- */
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : '#'; } catch { return '#'; } };
   const PLATFORM = { spotify: 'Spotify', youtube: 'YouTube' };
-  const songLabel = (s) => (s.artist && s.title ? `${s.artist} - ${s.title}` : s.title || `שיר מס׳ ${s.n}`);
+  const songLabel = (s) => (s.artist && s.title ? `${s.artist} - ${s.title}` : s.title || t('שיר מס׳ {0}', s.n));
   const songTitleHtml = (s) => {
     const thumb = s.image ? `<img class="thumb" src="${esc(safeUrl(s.image))}" alt="" loading="lazy" onerror="this.remove()">` : '';
     return `<div class="song-title-row">${thumb}<p class="song-title">${esc(songLabel(s))}</p></div>`;
   };
 
+  // Playlists are created with a Hebrew title; English pages show just the game's name.
+  const playlistName = (p) => (uiLang === 'en' ? p.name.replace(/^מי בחר את זה — /, '') : p.name);
   const playlistLinkHtml = (playlist) => playlist
-    ? `<a class="playlist-link" href="${esc(safeUrl(playlist.url))}" target="_blank" rel="noopener noreferrer">פלייליסט המשחק בספוטיפיי: ${esc(playlist.name)}</a>`
+    ? `<a class="playlist-link" href="${esc(safeUrl(playlist.url))}" target="_blank" rel="noopener noreferrer">${t('פלייליסט המשחק בספוטיפיי: {0}', esc(playlistName(playlist)))}</a>`
     : '';
 
   /* ---------- song search (Spotify) ---------- */
@@ -317,16 +435,16 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   // underneath (inside a <details>) as a manual-paste fallback.
   function songPickerHtml(fieldId, searchId, searchValue) {
     return `<div class="song-picker" data-url-field="${esc(fieldId)}">
-      <label for="${esc(searchId)}">חיפוש שיר בספוטיפיי</label>
+      <label for="${esc(searchId)}">${t('חיפוש שיר בספוטיפיי')}</label>
       <input id="${esc(searchId)}" class="song-search-input" type="text" autocomplete="off"
-        placeholder="הקלידו שם שיר או אמן…" value="${esc(searchValue || '')}">
+        placeholder="${t('הקלידו שם שיר או אמן…')}" value="${esc(searchValue || '')}">
       <ul class="song-search-results" hidden></ul>
     </div>`;
   }
 
   function renderSongResults(list, results) {
     if (!results.length) {
-      list.innerHTML = '<li class="muted small">לא נמצאו שירים. אפשר להדביק קישור ידנית.</li>';
+      list.innerHTML = `<li class="muted small">${t('לא נמצאו שירים. אפשר להדביק קישור ידנית.')}</li>`;
       list.hidden = false;
       return;
     }
@@ -349,14 +467,14 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     if (q.length < 2) { list.hidden = true; list.innerHTML = ''; return true; }
     input._searchTimer = setTimeout(async () => {
       const seq = (input._searchSeq = (input._searchSeq || 0) + 1);
-      list.innerHTML = '<li class="muted small">מחפש…</li>';
+      list.innerHTML = `<li class="muted small">${t('מחפש…')}</li>`;
       list.hidden = false;
       try {
         const { results } = await api('/search-songs?q=' + encodeURIComponent(q));
         if (input._searchSeq === seq) renderSongResults(list, results);
       } catch {
         if (input._searchSeq === seq) {
-          list.innerHTML = '<li class="muted small">החיפוש לא הצליח. אפשר להדביק קישור ידנית.</li>';
+          list.innerHTML = `<li class="muted small">${t('החיפוש לא הצליח. אפשר להדביק קישור ידנית.')}</li>`;
           list.hidden = false;
         }
       }
@@ -400,12 +518,12 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     try {
       res = await fetch('/api' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     } catch {
-      throw Object.assign(new Error('אי אפשר להתחבר למשחק. בדקו את החיבור לאינטרנט ונסו שוב.'), { status: 0 });
+      throw Object.assign(new Error(t('אי אפשר להתחבר למשחק. בדקו את החיבור לאינטרנט ונסו שוב.')), { status: 0 });
     }
     if (blob && res.ok) return res.blob();
     let data = null;
     try { data = await res.json(); } catch { /* no body */ }
-    if (!res.ok) throw Object.assign(new Error(data?.error || 'משהו השתבש. נסו שוב.'), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(t(data?.error || 'משהו השתבש. נסו שוב.')), { status: res.status });
     return data;
   }
 
@@ -425,7 +543,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     pollTimer = setInterval(() => { if (!document.hidden) fn().catch(() => {}); }, ms);
   }
 
-  function setView(html, { wide = false, title = 'מי בחר את זה?' } = {}) {
+  function setView(html, { wide = false, title = t('מי בחר את זה?') } = {}) {
     app.className = 'wrap' + (wide ? ' wide' : '');
     app.onclick = null;
     app.onsubmit = null;
@@ -436,11 +554,11 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     window.scrollTo(0, 0);
   }
 
-  function askConfirm({ title, body, ok = 'אישור', danger = false }) {
+  function askConfirm({ title, body, ok = t('אישור'), danger = false }) {
     return new Promise((resolve) => {
       const dlg = document.createElement('dialog');
       dlg.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2><p>${esc(body)}</p>
-        <div class="row"><button class="btn ghost" value="no">ביטול</button>
+        <div class="row"><button class="btn ghost" value="no">${t('ביטול')}</button>
         <button class="btn ${danger ? 'danger' : ''}" value="yes">${esc(ok)}</button></div></form>`;
       dlg.addEventListener('close', () => { resolve(dlg.returnValue === 'yes'); dlg.remove(); });
       document.body.appendChild(dlg);
@@ -450,16 +568,16 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 
   function setBusy(btn, busy, label) {
     if (!btn) return;
-    if (busy) { btn.dataset.label = btn.textContent; btn.textContent = label || 'עובד…'; btn.disabled = true; }
+    if (busy) { btn.dataset.label = btn.textContent; btn.textContent = label || t('עובד…'); btn.disabled = true; }
     else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
   }
 
   const showError = (msg) => { const e = $('#error'); if (e) e.textContent = msg; else toast(msg); };
 
-  const topbar = (name) => `
+  const topbar = (name) => `${langRowHtml()}
     <div class="bar">
-      <a class="brand" href="#" data-action="home">מי בחר את זה?</a>
-      ${name ? `<span class="small muted">משחקים בתור <strong>${esc(name)}</strong> · <button class="linkbtn" data-action="home">החלפה</button></span>` : ''}
+      <a class="brand" href="#" data-action="home">${t('מי בחר את זה?')}</a>
+      ${name ? `<span class="small muted">${t('משחקים בתור {0}', `<strong>${esc(name)}</strong>`)} · <button class="linkbtn" data-action="home">${t('החלפה')}</button></span>` : ''}
     </div>`;
 
   // Shown on every player page; kept up to date by the page's polling.
@@ -469,10 +587,35 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     if (el) { el.textContent = d.gameName || ''; el.hidden = !d.gameName; }
   }
 
+  /* ---------- language switch (player pages) ---------- */
+  function langRowHtml() {
+    const to = uiLang === 'en' ? 'he' : 'en';
+    const [flag, label] = to === 'en' ? [FLAG_CANADA, 'English'] : [FLAG_ISRAEL, 'עברית'];
+    return `<div class="lang-row"><button class="lang-btn" type="button" data-lang="${to}" lang="${to}">${flag}<span>${label}</span></button></div>`;
+  }
+
+  // Redraws the current page in the other language, keeping what was typed.
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-lang]');
+    if (!btn) return;
+    local.set('wpt-lang', btn.dataset.lang);
+    playerLang = btn.dataset.lang;
+    applyLang();
+    const typed = $$('input[id]', app).map((el) => [el.id, el.value]);
+    const openLinkBox = $('.song-link-fallback', app)?.open;
+    const scrollY = window.scrollY;
+    if (current) show(current);
+    else renderHome();
+    typed.forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.value = value; });
+    if (openLinkBox !== undefined) $('.song-link-fallback', app).open = openLinkBox;
+    window.scrollTo(0, scrollY);
+  });
+
   /* ---------- routing ---------- */
   function route() {
     stopPoll();
     closePodium();
+    applyLang();
     if (location.hash === '#admin') renderAdmin();
     else renderHome();
   }
@@ -486,34 +629,36 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   const NICK_ATTRS = 'name="player-nick" autocomplete="nickname"';
 
   function renderHome() {
+    current = null;
     const saved = local.get('wpt-name') || '';
     setView(`
+      ${langRowHtml()}
       <section class="hero">
         <div class="disc" aria-hidden="true"></div>
-        <h1>מי בחר את השיר הזה?</h1>
-        <p>כל אחד בחר בסתר שיר אחד. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.</p>
+        <h1>${t('מי בחר את השיר הזה?')}</h1>
+        <p>${t('כל אחד בחר בסתר שיר אחד. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.')}</p>
       </section>
       <form id="name-form" class="stack" style="margin-top:22px" autocomplete="off">
         <div>
-          <label for="player-nick">השם שלך</label>
+          <label for="player-nick">${t('השם שלך')}</label>
           <input id="player-nick" ${NICK_ATTRS} maxlength="30" required value="${esc(saved)}" autocapitalize="words" dir="auto">
         </div>
-        <button class="btn block" type="submit">המשך</button>
+        <button class="btn block" type="submit">${t('המשך')}</button>
         <p id="error" class="error" role="alert"></p>
       </form>
       <p class="small muted" style="margin-top:20px"><span class="pill" id="pill" hidden></span></p>
-      <p class="small" style="margin-top:36px"><a class="muted" href="#admin">כניסת מנחה</a></p>
+      <p class="small" style="margin-top:36px"><a class="muted" href="#admin">${t('כניסת מנחה')}</a></p>
     `);
     app.onsubmit = async (e) => {
       e.preventDefault();
       const btn = $('button[type=submit]');
-      setBusy(btn, true, 'בודק…');
+      setBusy(btn, true, t('בודק…'));
       try { await enterAs($('#player-nick').value); }
       catch (err) { setBusy(btn, false); showError(err.message); }
     };
     api('/status').then((s) => {
       const pill = $('#pill');
-      if (pill) { pill.textContent = STATUS_TEXT[s.status] || ''; pill.hidden = false; }
+      if (pill) { pill.textContent = t(STATUS_TEXT[s.status] || ''); pill.hidden = false; }
     }).catch(() => {});
   }
 
@@ -551,20 +696,20 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   /* ---------- player: setup ---------- */
   const chipsHtml = (players) => players.length
     ? players.map((p) => `<li>${esc(p)}</li>`).join('')
-    : '<li class="muted">אף אחד עדיין</li>';
+    : `<li class="muted">${t('אף אחד עדיין')}</li>`;
   function updateChips(players) { const el = $('#chips'); if (el) el.innerHTML = chipsHtml(players); }
 
   function renderSetup(d) {
     const hasSong = d.registered && !!d.url;
     const songPrefill = hasSong ? (d.artist && d.title ? `${d.artist} - ${d.title}` : d.title || '') : '';
-    const heading = hasSong ? `נרשמת, ${esc(d.name)}`
-      : d.registered ? `היי ${esc(d.name)}, נשאר רק להוסיף שיר`
-      : `היי ${esc(d.name)}, הוסיפו את השיר שלכם`;
+    const heading = hasSong ? t('נרשמת, {0}', esc(d.name))
+      : d.registered ? t('היי {0}, נשאר רק להוסיף שיר', esc(d.name))
+      : t('היי {0}, הוסיפו את השיר שלכם', esc(d.name));
     const intro = hasSong
-      ? `<p>השיר שלך: ${songPrefill ? esc(songPrefill) : `<a dir="ltr" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">${esc(d.url)}</a>`}</p>`
+      ? `<p>${t('השיר שלך:')} ${songPrefill ? esc(songPrefill) : `<a dir="ltr" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">${esc(d.url)}</a>`}</p>`
       : d.registered
-        ? '<p class="muted">המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.</p>'
-        : '<p class="muted">בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.</p>';
+        ? `<p class="muted">${t('המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.')}</p>`
+        : `<p class="muted">${t('בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.')}</p>`;
     setView(`
       ${topbar(d.name)}${gameLabelHtml(d)}
       <div class="stack">
@@ -573,29 +718,29 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         <form id="song-form" class="stack" autocomplete="off">
           ${songPickerHtml('url', 'song-search', songPrefill)}
           <details class="song-link-fallback" ${hasSong ? '' : 'open'}>
-            <summary>או הדביקו קישור ישירות (Spotify או YouTube)</summary>
+            <summary>${t('או הדביקו קישור ישירות (Spotify או YouTube)')}</summary>
             <input id="url" type="url" inputmode="url" required placeholder="https://open.spotify.com/track/…" value="${hasSong ? esc(d.url) : ''}" autocapitalize="none" dir="ltr">
           </details>
-          <button class="btn block" type="submit">${hasSong ? 'עדכון השיר שלי' : 'שמירת השיר שלי'}</button>
+          <button class="btn block" type="submit">${hasSong ? t('עדכון השיר שלי') : t('שמירת השיר שלי')}</button>
           <p id="error" class="error" role="alert"></p>
         </form>
         <div>
-          <h3>מי כבר הצטרף</h3>
+          <h3>${t('מי כבר הצטרף')}</h3>
           <ul class="chips" id="chips">${chipsHtml(d.players)}</ul>
         </div>
-        <p class="small muted">המנחה מתחיל את החידון ברגע שכולם הצטרפו. הדף הזה מתעדכן לבד.</p>
+        <p class="small muted">${t('המנחה מתחיל את החידון ברגע שכולם הצטרפו. הדף הזה מתעדכן לבד.')}</p>
       </div>
-    `, { title: 'הוספת השיר שלך' });
+    `, { title: t('הוספת השיר שלך') });
     wireHome();
     app.oninput = handleSongSearchInput;
     app.onsubmit = async (e) => {
       e.preventDefault();
       const btn = $('button[type=submit]');
-      setBusy(btn, true, 'שומר…');
+      setBusy(btn, true, t('שומר…'));
       try {
         await api('/join', { method: 'POST', body: { name: d.name, url: $('#url').value } });
         await enterAs(d.name);
-        toast('השיר נשמר');
+        toast(t('השיר נשמר'));
       } catch (err) { setBusy(btn, false); showError(err.message); }
     };
   }
@@ -622,29 +767,29 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const rows = d.songs.map((s) => {
       const mine = s.id === d.mySongId;
       const label = songLabel(s);
-      const listen = `<a class="listen" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">האזנה ב-${PLATFORM[s.platform] || 'רשת'}</a>`;
+      const listen = `<a class="listen" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${t('האזנה ב-{0}', PLATFORM[s.platform] || t('רשת'))}</a>`;
       if (mine) {
-        return `<li class="track mine"><span class="n">${s.n}</span><div class="body">${songTitleHtml(s)}${listen}<p class="mine-note">בחרת בשיר הזה. דלגו עליו.</p></div></li>`;
+        return `<li class="track mine"><span class="n">${s.n}</span><div class="body">${songTitleHtml(s)}${listen}<p class="mine-note">${t('בחרת בשיר הזה. דלגו עליו.')}</p></div></li>`;
       }
       const opts = d.players.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
       return `<li class="track" data-id="${esc(s.id)}"><span class="n">${s.n}</span><div class="body">${songTitleHtml(s)}${listen}
-        <div><label for="sel-${esc(s.id)}" class="small">מי בחר את ${esc(label)}?</label>
-        <select id="sel-${esc(s.id)}" data-song="${esc(s.id)}"><option value="">בחרו אדם</option>${opts}</select></div></div></li>`;
+        <div><label for="sel-${esc(s.id)}" class="small">${t('מי בחר את {0}?', esc(label))}</label>
+        <select id="sel-${esc(s.id)}" data-song="${esc(s.id)}"><option value="">${t('בחרו אדם')}</option>${opts}</select></div></div></li>`;
     }).join('');
 
     setView(`
       ${topbar(d.name)}${gameLabelHtml(d)}
       ${playlistLinkHtml(d.playlist)}
-      <h2>התאימו כל שיר</h2>
-      <p class="muted" style="margin-top:8px">הקישו האזנה כדי לשמוע כל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.</p>
+      <h2>${t('התאימו כל שיר')}</h2>
+      <p class="muted" style="margin-top:8px">${t('הקישו האזנה כדי לשמוע כל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.')}</p>
       <ol class="tracklist">${rows}</ol>
       <div class="submitbar">
-        <div class="small"><strong id="count">0</strong> מתוך ${needed} הותאמו</div>
+        <div class="small">${t('{0} מתוך {1} הותאמו', '<strong id="count">0</strong>', needed)}</div>
         <div class="progress" aria-hidden="true"><span id="bar"></span></div>
-        <button id="submit" class="btn block" disabled>נעילת התשובות שלי</button>
+        <button id="submit" class="btn block" disabled>${t('נעילת התשובות שלי')}</button>
         <p id="error" class="error" role="alert"></p>
       </div>
-    `, { title: 'התאמת השירים', wide: false });
+    `, { title: t('התאמת השירים'), wide: false });
     wireHome();
 
     const songLabels = Object.fromEntries(d.songs.map((s) => [s.id, songLabel(s)]));
@@ -677,13 +822,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     };
     $('#submit').addEventListener('click', async () => {
       const ok = await askConfirm({
-        title: 'לנעול את התשובות שלכם?',
-        body: 'לא תוכלו לשנות אותן אחרי זה. התוצאות יופיעו כשהמנחה יסיים את המשחק.',
-        ok: 'נעילת התשובות',
+        title: t('לנעול את התשובות שלכם?'),
+        body: t('לא תוכלו לשנות אותן אחרי זה. התוצאות יופיעו כשהמנחה יסיים את המשחק.'),
+        ok: t('נעילת התשובות'),
       });
       if (!ok) return;
       const btn = $('#submit');
-      setBusy(btn, true, 'שולח…');
+      setBusy(btn, true, t('שולח…'));
       try {
         await api('/submit', { method: 'POST', body: { name: d.name, guesses: draft } });
         local.del(draftKey);
@@ -700,11 +845,11 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       ${topbar(d.name)}${gameLabelHtml(d)}
       <div class="stack">
         ${playlistLinkHtml(d.playlist)}
-        <h2>התשובות ננעלו</h2>
-        <p>יפה מאוד, ${esc(d.name)}. הניקוד והתשובות הנכונות יופיעו כאן ברגע שהמנחה יסיים את המשחק.</p>
-        <p class="small muted">השאירו את הדף הזה פתוח. הוא מתעדכן לבד.</p>
+        <h2>${t('התשובות ננעלו')}</h2>
+        <p>${t('יפה מאוד, {0}. הניקוד והתשובות הנכונות יופיעו כאן ברגע שהמנחה יסיים את המשחק.', esc(d.name))}</p>
+        <p class="small muted">${t('השאירו את הדף הזה פתוח. הוא מתעדכן לבד.')}</p>
       </div>
-    `, { title: 'התשובות ננעלו' });
+    `, { title: t('התשובות ננעלו') });
     wireHome();
   }
 
@@ -713,14 +858,14 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const items = rows.map((r) => {
       const mine = nk(r.name) === nk(myName);
       if (r.submitted) rank += 1;
-      const scoreText = r.submitted ? `${r.score} / ${r.total}` : 'עדיין לא הגיש/ה';
+      const scoreText = r.submitted ? `${r.score} / ${r.total}` : t('עדיין לא הגיש/ה');
       return `<li class="lb-row${mine ? ' mine' : ''}${r.submitted ? '' : ' waiting'}">
         <span class="lb-rank">${r.submitted ? rank : ''}</span>
         <span class="lb-name">${esc(r.name)}</span>
         <span class="lb-score">${scoreText}</span>
       </li>`;
     }).join('');
-    return `<div class="stack"><h3>טבלת התוצאות</h3><ol class="leaderboard">${items}</ol></div>`;
+    return `<div class="stack"><h3>${t('טבלת התוצאות')}</h3><ol class="leaderboard">${items}</ol></div>`;
   }
 
   function renderFinished(d) {
@@ -730,35 +875,35 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         ${topbar(d.name)}${gameLabelHtml(d)}
         <div class="stack">
           ${playlistLinkHtml(d.playlist)}
-          <h2>המשחק הסתיים</h2>
-          <p>לא נעלתם תשובות בסבב הזה, אז אין ניקוד להציג לכם. הנה איך כולם הסתדרו:</p>
+          <h2>${t('המשחק הסתיים')}</h2>
+          <p>${t('לא נעלתם תשובות בסבב הזה, אז אין ניקוד להציג לכם. הנה איך כולם הסתדרו:')}</p>
           ${board}
         </div>
-      `, { title: 'המשחק נגמר' });
+      `, { title: t('המשחק נגמר') });
       wireHome();
       return;
     }
-    const line = d.score === d.total ? 'כל התשובות נכונות. חשוד כמה שאתם טובים.'
-      : d.score === 0 ? 'אף תשובה לא נכונה. החברים שלכם מסתוריים.'
-      : d.score >= d.total / 2 ? 'אוזן מוצקה לטעם של החברים שלכם.'
-      : 'יש עוד מקום להכיר את החברים שלכם טוב יותר.';
+    const line = d.score === d.total ? t('כל התשובות נכונות. חשוד כמה שאתם טובים.')
+      : d.score === 0 ? t('אף תשובה לא נכונה. החברים שלכם מסתוריים.')
+      : d.score >= d.total / 2 ? t('אוזן מוצקה לטעם של החברים שלכם.')
+      : t('יש עוד מקום להכיר את החברים שלכם טוב יותר.');
     const rows = d.review.map((r) => {
-      const listen = `<a class="listen" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">האזנה ב-${PLATFORM[r.platform] || 'רשת'}</a>`;
+      const listen = `<a class="listen" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">${t('האזנה ב-{0}', PLATFORM[r.platform] || t('רשת'))}</a>`;
       let cls, verdict;
-      if (r.own) { cls = 'own'; verdict = '<strong>שלכם.</strong> בחרתם בשיר הזה.'; }
-      else if (r.correct) { cls = 'good'; verdict = `<strong>נכון.</strong> ${esc(r.answer)} בחר/ה בו.`; }
-      else { cls = 'bad'; verdict = `<strong>לא בדיוק.</strong> אמרתם ${esc(r.guess)}. זה היה ${esc(r.answer)}.`; }
+      if (r.own) { cls = 'own'; verdict = t('<strong>שלכם.</strong> בחרתם בשיר הזה.'); }
+      else if (r.correct) { cls = 'good'; verdict = t('<strong>נכון.</strong> {0} בחר/ה בו.', esc(r.answer)); }
+      else { cls = 'bad'; verdict = t('<strong>לא בדיוק.</strong> אמרתם {0}. זה היה {1}.', esc(r.guess), esc(r.answer)); }
       return `<li class="res ${cls}"><span class="n">${r.n}</span><div>${songTitleHtml(r)}${listen}<p class="verdict">${verdict}</p></div></li>`;
     }).join('');
     setView(`
       ${topbar(d.name)}${gameLabelHtml(d)}
       ${playlistLinkHtml(d.playlist)}
-      <h2>הניקוד שלכם</h2>
+      <h2>${t('הניקוד שלכם')}</h2>
       <div class="score">${d.score}<small> / ${d.total}</small></div>
       <p>${esc(line)}</p>
       ${board}
       <ol class="results">${rows}</ol>
-    `, { title: `ניקוד: ${d.score}/${d.total}` });
+    `, { title: t('ניקוד: {0}', `${d.score}/${d.total}`) });
     wireHome();
   }
 

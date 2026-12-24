@@ -16,6 +16,10 @@ The host can name the current game at the top of the host view. Players see the 
 
 The host view hides who picked what: players and songs appear as two separate alphabetical lists (songs stay hidden until there are at least 3), and the Selections tab only shows who has submitted. *Show answers* reveals everything after a spoiler warning, and is switched off again whenever the game moves to its next stage.
 
+### Languages
+
+Player pages are in Hebrew, with a button to switch to English and back; each browser remembers its choice. The host view is in Hebrew only. Translations live in the `EN` table in `public/index.html`, including the server's messages to players, so update it when you change a Hebrew text.
+
 ### Fixing a song mid-game
 
 While the quiz is running, the host can still replace a player's song in the Players and songs tab. Submitted answers are kept, and the game's Spotify playlist is updated. To fix a song after the game ended, reopen the quiz first; ending it again adds a corrected record to the archive.
