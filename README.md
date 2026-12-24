@@ -14,7 +14,7 @@ The host can name the current game at the top of the host view. Players see the 
 
 ### Playing as the host
 
-The host view hides who picked what: players and songs appear as two separate alphabetical lists (songs stay hidden until there are at least 3), and the Selections tab only shows who has submitted. *Show answers* reveals everything after a spoiler warning, and is switched off again whenever the game moves to its next stage.
+The host view hides who picked what: the songs are hidden, with a *Show songs* button that works once there are more than 3 and lists them alphabetically, apart from the players, and the Selections tab only shows who has submitted. *Show answers* is separate: it reveals who picked what, after a spoiler warning. Both are switched off again whenever the game moves to its next stage.
 
 ### Languages
 

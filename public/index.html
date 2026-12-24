@@ -908,7 +908,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   }
 
   /* ---------- host ---------- */
-  const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null, archive: null, openGame: null, editingGame: null, reveal: false, namingCurrent: false };
+  const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null, archive: null, openGame: null, editingGame: null, reveal: false, showSongs: false, namingCurrent: false };
 
   async function loadPlaylistsTab() {
     try {
@@ -980,7 +980,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   async function refreshAdmin(force) {
     const d = await api('/admin/overview', { admin: true });
     const sig = JSON.stringify(d);
-    if (d.status !== admin.data?.status) admin.reveal = false; // every new stage starts spoiler-free
+    if (d.status !== admin.data?.status) admin.reveal = admin.showSongs = false; // every new stage starts spoiler-free
     if (!force && sig === admin.sig) return;
     if (!force && isTyping()) { admin.data = d; return; }
     admin.sig = sig;
@@ -1073,7 +1073,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   }
   const trackNumber = (e) => `<span class="small muted">שיר מס׳ ${e.n}</span>`;
 
-  const MIN_SONGS_SHOWN = 3;
+  const MANY_ENOUGH = 3;
 
   function playersTab(d) {
     const setup = d.status === 'setup';
@@ -1126,17 +1126,21 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         <span class="link${e.url ? '' : ' waiting-song'}">${e.url ? 'הוסיף/ה שיר' : 'עדיין לא הוסיף/ה שיר'}</span></div>${own}</li>`;
     }).join('');
     if (!admin.reveal && list.length) {
-      // With only a song or two it is obvious whose they are, so don't show them.
-      // Counts songs, not players: one song next to one "added" player gives it away.
+      // Songs are hidden until the host asks. With only a few it is easy to work
+      // out whose they are, so the button needs more than MANY_ENOUGH of them.
       const withSong = d.entries.filter((e) => e.url);
-      const tooFew = withSong.length < MIN_SONGS_SHOWN;
-      const songs = tooFew ? '' : withSong
+      const canShow = withSong.length > MANY_ENOUGH;
+      const shown = canShow && admin.showSongs;
+      const songs = !shown ? '' : withSong
         .sort((a, b) => songLabel(a).localeCompare(songLabel(b), undefined, { sensitivity: 'base', numeric: true }))
         .map((e) => `<li class="entry"><a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a></li>`)
         .join('');
+      const hidden = `<li class="muted">שירים שנוספו: ${withSong.length}. ${canShow ? 'הם מוסתרים.' : `אפשר יהיה להציג אותם כשיהיו יותר מ-${MANY_ENOUGH}, כדי שלא יהיה ברור מי בחר מה.`}</li>`;
       return `<div class="stack">${add}${spoilerBar()}<div class="split-lists">
         <div><h3>שחקנים</h3><ul class="entry-list">${rows}</ul></div>
-        <div><h3>שירים</h3><ul class="entry-list">${songs || `<li class="muted">${withSong.length ? `השירים מוסתרים עד שיהיו לפחות ${MIN_SONGS_SHOWN}, כדי שלא יהיה ברור מי בחר מה.` : 'עדיין אין שירים.'}</li>`}</ul></div>
+        <div><div class="spoiler-bar"><h3>שירים</h3>
+          <button class="btn ghost sm" type="button" data-action="toggle-songs" ${canShow ? '' : 'disabled'}>${shown ? 'הסתרת השירים' : 'הצגת השירים'}</button></div>
+          <ul class="entry-list">${songs || hidden}</ul></div>
       </div></div>`;
     }
     return `<div class="stack">${add}${list.length ? spoilerBar() : ''}<ul class="entry-list">${rows || '<li class="muted">אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.</li>'}</ul></div>`;
@@ -1446,6 +1450,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     }
     else if (act === 'name-current') { admin.namingCurrent = true; drawAdmin(); $('#current-game-name')?.focus(); }
     else if (act === 'cancel-current-name') { admin.namingCurrent = false; drawAdmin(); }
+    else if (act === 'toggle-songs') { admin.showSongs = !admin.showSongs; drawAdmin(); }
     else if (act === 'hide-answers') { admin.reveal = false; admin.editing = null; drawAdmin(); }
     else if (act === 'reveal-answers') {
       if (await askConfirm({ title: 'זהירות, ספוילר!', body: 'זה יראה לכם מי בחר כל שיר. אם גם אתם משחקים, זה יהרוס לכם את הניחושים.', ok: 'הצגת התשובות', danger: true })) {
