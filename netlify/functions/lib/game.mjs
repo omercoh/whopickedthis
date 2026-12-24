@@ -3,7 +3,7 @@
 // delete(key) and list({prefix}) -> {blobs:[{key}]}  (the @netlify/blobs API).
 //
 // Data layout:
-//   meta                -> { status: 'setup' | 'live' | 'finished', playlistId?, gameId?, archived? }
+//   meta                -> { status: 'setup' | 'live' | 'finished', playlistId?, gameId?, gameName?, archived? }
 //   entries/<nameKey>   -> { name, url, platform, title, artist, image, songId, createdAt }
 //                          (url/platform/title/artist/image are null until a song link is set)
 //   guesses/<nameKey>   -> { name, guesses: { [songId]: playerName }, submittedAt }
@@ -166,17 +166,22 @@ const spotifyTrackUris = (entries, spotifyApi) =>
     .filter(Boolean)
     .map((id) => `spotify:track:${id}`);
 
-// Best-effort: makes the running game's playlist match its songs again.
-// Returns false only if there is a playlist and it could not be updated.
+// Makes an existing playlist match these songs. Throws if Spotify refuses.
+async function replacePlaylistSongs(store, record, songs, spotifyApi) {
+  const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
+  if (!accessToken) throw new Error('spotify is not connected');
+  const trackUris = spotifyTrackUris(songs, spotifyApi);
+  await spotifyApi.replaceTracks(accessToken, record.id, trackUris);
+  await store.setJSON(playlistKey(record.id), { ...record, trackCount: trackUris.length });
+}
+
+// Best-effort update of the running game's playlist. Returns false only if
+// there is a playlist and it could not be updated.
 async function syncGamePlaylist(store, playlistId, spotifyApi) {
   const record = playlistId ? await store.get(playlistKey(playlistId), { type: 'json' }) : null;
   if (!record) return true;
   try {
-    const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
-    if (!accessToken) return false;
-    const trackUris = spotifyTrackUris(await loadEntries(store), spotifyApi);
-    await spotifyApi.replaceTracks(accessToken, playlistId, trackUris);
-    await store.setJSON(playlistKey(playlistId), { ...record, trackCount: trackUris.length });
+    await replacePlaylistSongs(store, record, await loadEntries(store), spotifyApi);
     return true;
   } catch (err) {
     console.warn('playlist update failed', err?.message || err);
@@ -184,21 +189,21 @@ async function syncGamePlaylist(store, playlistId, spotifyApi) {
   }
 }
 
-// Best-effort: returns null (no playlist this round) whenever nothing is
-// connected or there's nothing Spotify to add - never throws for those cases.
-async function createGamePlaylist(store, entries, spotifyApi) {
+// Creates a playlist, adds it to the playlist history and returns its id.
+// Returns null when no account is connected or no song is from Spotify.
+async function createGamePlaylist(store, songs, gameName, date, spotifyApi) {
   const auth = await getSpotifyAuth(store);
   if (!auth) return null;
-
-  const trackUris = spotifyTrackUris(entries, spotifyApi);
+  const trackUris = spotifyTrackUris(songs, spotifyApi);
   if (!trackUris.length) return null;
 
   const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
   if (!accessToken) return null;
-  const name = `מי בחר את זה — ${new Date().toLocaleDateString('he-IL')}`;
-  const playlist = await spotifyApi.createPlaylist(accessToken, auth.userId, name);
-  await spotifyApi.addTracks(accessToken, playlist.id, trackUris);
-  return { id: playlist.id, url: playlist.url, name, trackCount: trackUris.length };
+  const name = `מי בחר את זה — ${gameName || new Date(date).toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' })}`;
+  const { id, url } = await spotifyApi.createPlaylist(accessToken, auth.userId, name);
+  await spotifyApi.addTracks(accessToken, id, trackUris);
+  await store.setJSON(playlistKey(id), { id, url, name, createdAt: Date.now(), trackCount: trackUris.length });
+  return id;
 }
 
 // Flips the game live and, best-effort, creates this game's Spotify
@@ -206,21 +211,14 @@ async function createGamePlaylist(store, entries, spotifyApi) {
 async function startGame(store, entries, spotifyApi) {
   let playlistId = null;
   try {
-    const playlist = await createGamePlaylist(store, entries, spotifyApi);
-    if (playlist) {
-      await store.setJSON(playlistKey(playlist.id), {
-        id: playlist.id,
-        url: playlist.url,
-        name: playlist.name,
-        createdAt: Date.now(),
-        trackCount: playlist.trackCount,
-      });
-      playlistId = playlist.id;
-    }
+    const { gameName } = await getMeta(store);
+    playlistId = await createGamePlaylist(store, entries, gameName, Date.now(), spotifyApi);
   } catch (err) {
     console.warn('playlist creation failed', err?.message || err);
   }
-  await store.setJSON('meta', { status: 'live', playlistId, gameId: newGameId() });
+  // Read the name again: the host may have changed it while Spotify was busy.
+  const { gameName = null } = await getMeta(store);
+  await store.setJSON('meta', { status: 'live', playlistId, gameId: newGameId(), gameName });
 }
 
 // ---------- archive of finished games ----------
@@ -243,6 +241,7 @@ async function ensureArchived(store, mailer) {
   if (!entries.length) return;
   const game = {
     id: meta.gameId ?? newGameId(), // games started before the archive existed have no id
+    name: meta.gameName ?? null,
     endedAt: Date.now(),
     playlistId: meta.playlistId ?? null,
     songs: entries.map((e) => {
@@ -321,12 +320,67 @@ async function adminGamePdf(store, query) {
 }
 
 // An empty name goes back to showing just the date.
-async function adminRenameGame(store, body) {
-  const name = normName(body?.name);
+function cleanGameName(raw) {
+  const name = normName(raw);
   if (name.length > MAX_GAME_NAME) throw new HttpError(400, `שם משחק יכול להכיל עד ${MAX_GAME_NAME} תווים.`);
+  return name || null;
+}
+
+// A finished game exists both as the current game and in the archive until the
+// host resets it, so renaming it in either place renames it in both.
+async function adminRenameGame(store, body) {
+  const name = cleanGameName(body?.name);
   const game = await getArchivedGame(store, body?.id);
-  await store.setJSON(gameKey(game.id), { ...game, name: name || null });
+  await store.setJSON(gameKey(game.id), { ...game, name });
+  const meta = await getMeta(store);
+  if (meta.gameId === game.id) await store.setJSON('meta', { ...meta, gameName: name });
   return { ok: true };
+}
+
+async function adminNameCurrentGame(store, body) {
+  const name = cleanGameName(body?.name);
+  const meta = await getMeta(store);
+  await store.setJSON('meta', { ...meta, gameName: name });
+  const archived = meta.archived ? await store.get(gameKey(meta.gameId), { type: 'json' }) : null;
+  if (archived) await store.setJSON(gameKey(archived.id), { ...archived, name });
+  return { ok: true };
+}
+
+// Gives an archived game a playlist, or makes its existing one match its songs.
+async function adminRefreshGamePlaylist(store, body, spotifyApi) {
+  const game = await getArchivedGame(store, body?.id);
+  if (!(await getSpotifyAuth(store))) {
+    throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בלשונית ״פלייליסטים״ ונסו שוב.');
+  }
+  if (!spotifyTrackUris(game.songs, spotifyApi).length) {
+    throw new HttpError(400, 'אין במשחק הזה שירים מספוטיפיי, אז אי אפשר ליצור לו פלייליסט.');
+  }
+  const meta = await getMeta(store);
+  const record = game.playlistId ? await store.get(playlistKey(game.playlistId), { type: 'json' }) : null;
+  // A reopened game shares its playlist with its earlier record. Their songs
+  // may differ, so refreshing one of them must not overwrite the other's.
+  const shared = record && (
+    (meta.playlistId === record.id && meta.gameId !== game.id)
+    || (await listJson(store, 'games/')).some((g) => g.id !== game.id && g.playlistId === record.id)
+  );
+  try {
+    if (record && !shared) {
+      await replacePlaylistSongs(store, record, game.songs, spotifyApi);
+      return { ok: true };
+    }
+    const playlistId = await createGamePlaylist(store, game.songs, game.name, game.endedAt, spotifyApi);
+    if (!playlistId) throw new Error('spotify returned no access token');
+    const current = await store.get(gameKey(game.id), { type: 'json' });
+    if (current) await store.setJSON(gameKey(game.id), { ...current, playlistId });
+    const now = await getMeta(store);
+    if (now.gameId === game.id) await store.setJSON('meta', { ...now, playlistId });
+    return { ok: true };
+  } catch (err) {
+    console.warn('refreshing the playlist failed', err?.message || err);
+    throw new HttpError(502, record && !shared
+      ? 'עדכון הפלייליסט נכשל. אם הוא שייך לחשבון ספוטיפיי אחר, מחקו אותו בלשונית ״פלייליסטים״ ונסו שוב.'
+      : 'יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בלשונית ״פלייליסטים״.');
+  }
 }
 
 async function adminDeleteGame(store, body) {
@@ -393,8 +447,12 @@ async function searchSongs(query, searchTracks) {
 // ---------- player actions ----------
 
 async function login(store, body) {
-  const name = cleanName(body?.name);
   const meta = await getMeta(store);
+  return { ...(await playerView(store, body, meta)), gameName: meta.gameName ?? null };
+}
+
+async function playerView(store, body, meta) {
+  const name = cleanName(body?.name);
   const entries = await loadEntries(store);
   const me = findEntry(entries, name);
   const players = entries.map((e) => e.name).sort(byName);
@@ -525,6 +583,7 @@ async function adminOverview(store) {
   const rows = await listJson(store, 'guesses/');
   return {
     status: meta.status,
+    gameName: meta.gameName ?? null,
     minPlayers: MIN_PLAYERS,
     entries: entries.map((e) => ({ ...publicSong(e), name: e.name })),
     submissions: rows.map((r) => {
@@ -771,6 +830,7 @@ export async function handle(
       case 'GET /spotify/connect': return redirect(await spotifyConnectUrl(store, query?.code, adminSecret, origin, spotifyApi));
       case 'GET /spotify/callback': return redirect(await spotifyCallback(store, query, origin, spotifyApi));
       case 'GET /admin/overview': return ok(await adminOverview(store));
+      case 'POST /admin/game-name': return ok(await adminNameCurrentGame(store, body));
       case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta));
       case 'POST /admin/entry/song': return ok(await adminChangeSong(store, body, fetchMeta, spotifyApi));
       case 'POST /admin/entry/delete': return ok(await adminDeleteEntry(store, body));
@@ -781,6 +841,7 @@ export async function handle(
       case 'GET /admin/games/pdf': return { status: 200, pdf: await adminGamePdf(store, query) };
       case 'POST /admin/games/email': return ok(await adminEmailGame(store, body, mailer));
       case 'POST /admin/games/rename': return ok(await adminRenameGame(store, body));
+      case 'POST /admin/games/playlist': return ok(await adminRefreshGamePlaylist(store, body, spotifyApi));
       case 'POST /admin/games/delete': return ok(await adminDeleteGame(store, body));
       case 'GET /admin/spotify/status': return ok(await spotifyStatus(store));
       case 'POST /admin/spotify/disconnect': return ok(await spotifyDisconnect(store));
