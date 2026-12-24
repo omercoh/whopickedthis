@@ -16,13 +16,18 @@ http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     let raw = '';
     for await (const chunk of req) raw += chunk;
-    const { status, data } = await handle({
+    const { status, data, pdf } = await handle({
       method: req.method,
       path: url.pathname,
+      query: Object.fromEntries(url.searchParams),
       body: raw ? JSON.parse(raw) : null,
       adminCode: req.headers['x-admin-code'],
       adminSecret: process.env.ADMIN_CODE || 'test',
     }, store);
+    if (pdf) {
+      res.writeHead(status, { 'content-type': 'application/pdf', 'cache-control': 'no-store' });
+      return res.end(pdf);
+    }
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(JSON.stringify(data));
   }

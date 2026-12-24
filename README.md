@@ -8,6 +8,10 @@ A party quiz. Everyone picks one song (a Spotify or YouTube link). When the host
 2. **Live.** The host presses *Start quiz*. Each player enters their name, taps *Listen* on a track to open it in Spotify or YouTube, and picks who chose it. Their own song is skipped. Each person can be matched to one song only.
 3. **Finished.** The host presses *End game and show results*. Each player enters their name again and sees only their own score and which answers were right or wrong. The host's Selections tab shows everyone's answers and scores at any time.
 
+### Game archive
+
+Every game that ends is saved to the archive: its songs and who picked each one (no answers or scores). Reopening a game and ending it again adds a new record; delete the outdated one if you don't need it. The host's Game archive tab lists all past games. Click one to see its songs with their links, download it as a PDF, email the PDF to yourself (again), open its Spotify playlist if it has one, or delete it for good.
+
 There are no accounts. Names are unique (case-insensitive). The host view is protected by a single host code.
 
 ## Deploy on Netlify
@@ -18,6 +22,17 @@ There are no accounts. Names are unique (case-insensitive). The host view is pro
 4. Open the site. The host view lives at `/#admin`.
 
 Game data is stored in Netlify Blobs, which needs no setup on Netlify.
+
+### Emailing the PDF
+
+To also get each finished game's PDF by email:
+
+1. Open a free account at [resend.com](https://resend.com) **with the address that should receive the emails**, and create an API key.
+2. In Netlify, add two environment variables and redeploy:
+   - `RESEND_API_KEY` – the key.
+   - `ARCHIVE_EMAIL` – the address to send to.
+
+Resend's default sender only delivers to the account's own address. To send elsewhere, verify a domain in Resend and set `EMAIL_FROM` (e.g. `Quiz <quiz@example.com>`). Without these variables everything else still works; nothing is emailed.
 
 ## Run locally
 
@@ -41,6 +56,7 @@ gh repo create who-picked-this --public --source=. --push
 - `public/index.html` – the whole front end (player and host views).
 - `netlify/functions/api.mjs` – the Netlify function, served at `/api/*`.
 - `netlify/functions/lib/game.mjs` – game rules and API handlers.
+- `netlify/functions/lib/pdf.mjs`, `email.mjs` – the archive PDF and its email.
 - `test/` – backend tests and the local dev server.
 
 ## Good to know

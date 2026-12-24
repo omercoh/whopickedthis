@@ -189,7 +189,7 @@ dialog .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 1
 .panel { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 18px; }
 .statusbar { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; justify-content: space-between; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.tabs { display: flex; gap: 6px; margin: 22px 0 14px; border-bottom: 2px solid var(--line); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 22px 0 14px; border-bottom: 2px solid var(--line); }
 .tab { background: none; border: 0; font: 700 1rem 'Figtree', sans-serif; padding: 10px 16px; color: var(--muted); border-bottom: 4px solid transparent; margin-bottom: -2px; cursor: pointer; }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--cobalt); }
 .entry-list { list-style: none; padding: 0; margin: 16px 0 0; }
@@ -202,6 +202,9 @@ dialog .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 1
 .entry .link.entry-song .song-title-row { min-width: 0; }
 .entry .link.entry-song .song-title { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .entry .link.entry-song .thumb { width: 32px; height: 32px; }
+.game-open { background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.game-open:hover .who { text-decoration: underline; }
+@media (max-width: 560px) { .game-row { grid-template-columns: 1fr; } }
 .entry form { grid-column: 1 / -1; display: grid; gap: 10px; }
 .grid2 { display: grid; gap: 10px; }
 @media (min-width: 640px) { .grid2 { grid-template-columns: 1fr 2fr auto; align-items: end; } }
@@ -383,7 +386,7 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
 
   let adminCode = session.get('wpt-admin') || '';
 
-  async function api(path, { method = 'GET', body, admin = false } = {}) {
+  async function api(path, { method = 'GET', body, admin = false, blob = false } = {}) {
     const headers = { 'content-type': 'application/json' };
     if (admin) headers['x-admin-code'] = adminCode;
     let res;
@@ -392,6 +395,7 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
     } catch {
       throw Object.assign(new Error('אי אפשר להתחבר למשחק. בדקו את החיבור לאינטרנט ונסו שוב.'), { status: 0 });
     }
+    if (blob && res.ok) return res.blob();
     let data = null;
     try { data = await res.json(); } catch { /* no body */ }
     if (!res.ok) throw Object.assign(new Error(data?.error || 'משהו השתבש. נסו שוב.'), { status: res.status });
@@ -734,7 +738,7 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
   }
 
   /* ---------- host ---------- */
-  const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null };
+  const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null, archive: null, openGame: null };
 
   async function loadPlaylistsTab() {
     try {
@@ -744,6 +748,14 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
       ]);
       admin.spotify = status;
       admin.playlists = list.playlists;
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function loadArchiveTab() {
+    try {
+      admin.archive = await api('/admin/games', { admin: true });
     } catch (err) {
       toast(err.message);
     }
@@ -804,6 +816,7 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
     admin.data = d;
     if (!admin.tab) admin.tab = d.status === 'setup' ? 'players' : 'picks';
     if (admin.tab === 'playlists' && !admin.playlists) await loadPlaylistsTab();
+    if (admin.tab === 'archive') await loadArchiveTab();
     drawAdmin();
   }
 
@@ -850,8 +863,9 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
         <button class="tab" role="tab" data-action="tab" data-tab="players" aria-selected="${admin.tab === 'players'}">שחקנים ושירים</button>
         <button class="tab" role="tab" data-action="tab" data-tab="picks" aria-selected="${admin.tab === 'picks'}">התאמות</button>
         <button class="tab" role="tab" data-action="tab" data-tab="playlists" aria-selected="${admin.tab === 'playlists'}">פלייליסטים</button>
+        <button class="tab" role="tab" data-action="tab" data-tab="archive" aria-selected="${admin.tab === 'archive'}">ארכיון משחקים</button>
       </div>
-      <div id="tabbody">${admin.tab === 'players' ? playersTab(d) : admin.tab === 'picks' ? picksTab(d) : playlistsTab()}</div>
+      <div id="tabbody">${{ players: playersTab, picks: picksTab, playlists: playlistsTab, archive: archiveTab }[admin.tab](d)}</div>
       <details class="danger"><summary>אזור מסוכן</summary>
         <p class="small muted" style="margin-top:10px">מוחק את כל השחקנים, השירים והתשובות וחוזר לאיסוף שירים.</p>
         <button class="btn ghost danger sm" data-action="new-game">התחלת משחק חדש</button>
@@ -863,6 +877,15 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
     app.oninput = handleSongSearchInput;
     window.scrollTo(0, scrollY);
   }
+
+  // One "who picked what" row, shared by the current game and the archive.
+  function entryRow(e, controls) {
+    const link = e.url
+      ? `<a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a>`
+      : '<span class="link waiting-song">עדיין לא הוסיף/ה שיר</span>';
+    return `<li class="entry"><div><span class="who">${esc(e.name)}</span>${link}</div>${controls}</li>`;
+  }
+  const trackNumber = (e) => `<span class="small muted">שיר מס׳ ${e.n}</span>`;
 
   function playersTab(d) {
     const setup = d.status === 'setup';
@@ -901,11 +924,8 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
       const controls = setup
         ? `<div class="actions"><button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">עריכה</button>
            <button class="btn ghost danger sm" data-action="delete" data-name="${esc(e.name)}">הסרה</button></div>`
-        : `<span class="small muted">שיר מס׳ ${e.n}</span>`;
-      const link = e.url
-        ? `<a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a>`
-        : '<span class="link waiting-song">עדיין לא הוסיף/ה שיר</span>';
-      return `<li class="entry"><div><span class="who">${esc(e.name)}</span>${link}</div>${controls}</li>`;
+        : trackNumber(e);
+      return entryRow(e, controls);
     }).join('');
     return `<div class="stack">${add}<ul class="entry-list">${rows || '<li class="muted">אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.</li>'}</ul></div>`;
   }
@@ -970,6 +990,58 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
         <ul class="entry-list">${rows || '<li class="muted">עדיין אין פלייליסטים. הם ייווצרו אוטומטית כשמשחק מתחיל, אם החשבון מחובר.</li>'}</ul>
       </div>
     </div>`;
+  }
+
+  const gameDate = (g) => new Date(g.endedAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' });
+
+  function archiveTab() {
+    if (!admin.archive) return '<p class="muted">לא הצלחנו לטעון את הארכיון. נסו לפתוח את הלשונית שוב.</p>';
+    const { games, emailConfigured } = admin.archive;
+    const buttons = (g) => `<div class="actions">
+      ${g.playlist ? `<a class="btn ghost sm" href="${esc(safeUrl(g.playlist.url))}" target="_blank" rel="noopener noreferrer">פלייליסט</a>` : ''}
+      <button class="btn ghost sm" type="button" data-action="game-pdf" data-id="${esc(g.id)}">הורדת PDF</button>
+      <button class="btn ghost sm" type="button" data-action="email-game" data-id="${esc(g.id)}">שליחה למייל</button>
+      <button class="btn ghost danger sm" type="button" data-action="delete-game" data-id="${esc(g.id)}">מחיקה</button>
+    </div>`;
+
+    const open = games.find((g) => g.id === admin.openGame);
+    if (open) {
+      return `<div class="stack">
+        <button class="linkbtn" type="button" data-action="close-game">חזרה לכל המשחקים</button>
+        <div class="statusbar"><h3>המשחק מ־${esc(gameDate(open))}</h3>${buttons(open)}</div>
+        <ul class="entry-list">${[...open.songs].sort(byName).map((e) => entryRow(e, trackNumber(e))).join('')}</ul>
+      </div>`;
+    }
+
+    const rows = games.map((g) => {
+      const mail = emailConfigured && !g.emailedAt ? ' · לא נשלח למייל' : '';
+      return `<li class="entry game-row"><button class="game-open" type="button" data-action="open-game" data-id="${esc(g.id)}">
+        <span class="who">${esc(gameDate(g))}</span>
+        <span class="link">${g.songs.length} שירים${mail}</span></button>${buttons(g)}</li>`;
+    }).join('');
+    const mailNote = emailConfigured ? ''
+      : '<p class="small muted">שליחת ה-PDF למייל עדיין לא מוגדרת. הוסיפו RESEND_API_KEY ו-ARCHIVE_EMAIL ב-Netlify ופרסמו מחדש.</p>';
+    return `<div class="stack">${mailNote}
+      <ul class="entry-list">${rows || '<li class="muted">עדיין אין משחקים בארכיון. כל משחק שמסתיים נשמר כאן אוטומטית.</li>'}</ul>
+    </div>`;
+  }
+
+  async function downloadGamePdf(btn) {
+    const game = admin.archive.games.find((g) => g.id === btn.dataset.id);
+    setBusy(btn, true, 'מכינים…');
+    try {
+      const file = await api('/admin/games/pdf?id=' + encodeURIComponent(game.id), { admin: true, blob: true });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = `who-picked-this-${new Date(game.endedAt).toLocaleDateString('en-CA')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (err) {
+      toast(err.message);
+    }
+    setBusy(btn, false);
   }
 
   async function mutate(fn, okMsg) {
@@ -1084,8 +1156,9 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
     const act = el.dataset.action;
     const name = el.dataset.name;
     if (act === 'tab') {
-      admin.tab = el.dataset.tab; admin.editing = null;
+      admin.tab = el.dataset.tab; admin.editing = null; admin.openGame = null;
       if (admin.tab === 'playlists' && !admin.playlists) await loadPlaylistsTab();
+      if (admin.tab === 'archive') await loadArchiveTab();
       drawAdmin();
     }
     else if (act === 'edit') { admin.editing = nk(name); drawAdmin(); const i = $('#edit-name'); if (i) i.focus(); }
@@ -1127,6 +1200,20 @@ details.danger summary { cursor: pointer; font-weight: 700; color: var(--muted);
     else if (act === 'new-game') {
       if (await askConfirm({ title: 'להתחיל משחק חדש?', body: 'זה מוחק את כל השחקנים, השירים והתשובות. אי אפשר לבטל את זה.', ok: 'מחיקת הכול', danger: true })) {
         mutate(() => api('/admin/new-game', { method: 'POST', admin: true, body: {} }).then(() => { admin.tab = 'players'; admin.editing = null; }), 'משחק חדש מוכן');
+      }
+    }
+    else if (act === 'open-game') { admin.openGame = el.dataset.id; drawAdmin(); }
+    else if (act === 'close-game') { admin.openGame = null; drawAdmin(); }
+    else if (act === 'game-pdf') { downloadGamePdf(el); }
+    else if (act === 'email-game') {
+      setBusy(el, true, 'שולחים…');
+      await mutate(() => api('/admin/games/email', { method: 'POST', admin: true, body: { id: el.dataset.id } }), 'ה-PDF נשלח למייל');
+      setBusy(el, false);
+    }
+    else if (act === 'delete-game') {
+      const id = el.dataset.id;
+      if (await askConfirm({ title: 'למחוק את המשחק לתמיד?', body: 'רשימת השירים והבוחרים תימחק מהארכיון, ואי אפשר לשחזר אותה. הפלייליסט בספוטיפיי לא יימחק.', ok: 'מחיקה לתמיד', danger: true })) {
+        mutate(() => api('/admin/games/delete', { method: 'POST', admin: true, body: { id } }).then(() => { admin.openGame = null; }), 'המשחק נמחק');
       }
     }
     else if (act === 'spotify-disconnect') {

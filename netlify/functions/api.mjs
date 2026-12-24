@@ -12,7 +12,7 @@ export default async (req) => {
     }
   }
   const store = getStore({ name: 'quiz', consistency: 'strong' });
-  const { status, data, redirect } = await handle(
+  const { status, data, redirect, pdf } = await handle(
     {
       method: req.method,
       path: url.pathname,
@@ -25,6 +25,12 @@ export default async (req) => {
     store,
   );
   if (redirect) return Response.redirect(redirect, status);
+  if (pdf) {
+    return new Response(pdf, {
+      status,
+      headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store' },
+    });
+  }
   return json(status, data);
 };
 
