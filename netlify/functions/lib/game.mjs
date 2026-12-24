@@ -200,7 +200,7 @@ async function createGamePlaylist(store, songs, gameName, date, spotifyApi) {
   const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
   if (!accessToken) return null;
   const name = `מי בחר את זה — ${gameName || new Date(date).toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' })}`;
-  const { id, url } = await spotifyApi.createPlaylist(accessToken, auth.userId, name);
+  const { id, url } = await spotifyApi.createPlaylist(accessToken, name);
   await spotifyApi.addTracks(accessToken, id, trackUris);
   await store.setJSON(playlistKey(id), { id, url, name, createdAt: Date.now(), trackCount: trackUris.length });
   return id;
@@ -377,9 +377,10 @@ async function adminRefreshGamePlaylist(store, body, spotifyApi) {
     return { ok: true };
   } catch (err) {
     console.warn('refreshing the playlist failed', err?.message || err);
-    throw new HttpError(502, record && !shared
+    const code = err?.spotifyStatus ? ` (שגיאה ${err.spotifyStatus} מספוטיפיי)` : '';
+    throw new HttpError(502, (record && !shared
       ? 'עדכון הפלייליסט נכשל. אם הוא שייך לחשבון ספוטיפיי אחר, מחקו אותו בלשונית ״פלייליסטים״ ונסו שוב.'
-      : 'יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בלשונית ״פלייליסטים״.');
+      : 'יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בלשונית ״פלייליסטים״.') + code);
   }
 }
 

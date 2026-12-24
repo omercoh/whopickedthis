@@ -388,8 +388,8 @@ async function connectSpotify(store) {
 test('game playlist: created on start when connected, skipping YouTube songs', async () => {
   const calls = { createPlaylist: [], addTracks: [] };
   const spotifyApi = fakeSpotifyApi({
-    createPlaylist: async (accessToken, userId, name) => {
-      calls.createPlaylist.push({ accessToken, userId, name });
+    createPlaylist: async (accessToken, name) => {
+      calls.createPlaylist.push({ accessToken, name });
       return { id: 'pl1', url: 'https://open.spotify.com/playlist/pl1' };
     },
     addTracks: async (accessToken, playlistId, uris) => { calls.addTracks.push({ accessToken, playlistId, uris }); },
@@ -403,7 +403,6 @@ test('game playlist: created on start when connected, skipping YouTube songs', a
   assert.equal((await c.admin('POST', '/status', { status: 'live' })).data.status, 'live');
 
   assert.equal(calls.createPlaylist.length, 1);
-  assert.equal(calls.createPlaylist[0].userId, 'user1');
   assert.equal(calls.addTracks.length, 1);
   // entries are ordered by a random songId, not insertion order, so compare as a set
   assert.deepEqual([...calls.addTracks[0].uris].sort(), ['spotify:track:a', 'spotify:track:c']); // Ben's YouTube link is skipped
@@ -741,7 +740,7 @@ test('the current game has a name that players see and the archive keeps', async
   const store = memoryStore();
   await connectSpotify(store);
   const spotifyApi = fakeSpotifyApi({
-    createPlaylist: async (token, user, name) => { names.push(name); return { id: 'pl1', url: 'https://open.spotify.com/playlist/pl1' }; },
+    createPlaylist: async (token, name) => { names.push(name); return { id: 'pl1', url: 'https://open.spotify.com/playlist/pl1' }; },
   });
   const c = client(store, stubMeta, stubSearch, spotifyApi);
   const seen = async (name = 'Ana') => (await c.post('/login', { name })).data.gameName;
@@ -776,7 +775,7 @@ test('archive: a playlist can be created or refreshed later', async () => {
   const replaced = [];
   let down = false;
   const spotifyApi = fakeSpotifyApi({
-    createPlaylist: async (token, user, name) => {
+    createPlaylist: async (token, name) => {
       if (down) throw new Error('down');
       created.push(name);
       return { id: `pl${created.length}`, url: `https://open.spotify.com/playlist/pl${created.length}` };
