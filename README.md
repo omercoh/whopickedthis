@@ -6,7 +6,15 @@ A party quiz. Everyone picks one song (a Spotify or YouTube link). When the host
 
 1. **Setup.** Players open the site, enter their name and paste a link to their song. Or the host adds everyone in the host view (Players and songs tab).
 2. **Live.** The host presses *Start quiz*. Each player enters their name, taps *Listen* on a track to open it in Spotify or YouTube, and picks who chose it. Their own song is skipped. Each person can be matched to one song only.
-3. **Finished.** The host presses *End game and show results*. Each player enters their name again and sees only their own score and which answers were right or wrong. The host's Selections tab shows everyone's answers and scores at any time.
+3. **Finished.** The host presses *End game and show results*. Each player enters their name again and sees only their own score and which answers were right or wrong. The host's Selections tab shows everyone's answers and scores once the game ends, or earlier with *Show answers*.
+
+### Naming the game
+
+The host can name the current game at the top of the host view. Players see the name on their pages, and it carries over to the playlist, the archive, the PDF and the email. Resetting the game clears it.
+
+### Playing as the host
+
+The host view hides who picked what: players and songs appear as two separate alphabetical lists, and the Selections tab only shows who has submitted. *Show answers* reveals everything after a spoiler warning, and is switched off again whenever the game moves to its next stage.
 
 ### Fixing a song mid-game
 
@@ -18,7 +26,7 @@ While the quiz is running, the host can still replace a player's song in the Pla
 
 ### Game archive
 
-Every game that ends is saved to the archive: its songs and who picked each one (no answers or scores). Reopening a game and ending it again adds a new record; delete the outdated one if you don't need it. The host's Game archive tab lists all past games. Click one to see its songs with their links, give it a name (also shown in the PDF and email), download it as a PDF, email the PDF to yourself (again), open its Spotify playlist if it has one, or delete it for good.
+Every game that ends is saved to the archive: its songs and who picked each one (no answers or scores). Reopening a game and ending it again adds a new record; delete the outdated one if you don't need it. The host's Game archive tab lists all past games. Click one to see its songs with their links, give it a name (also shown in the PDF and email), download it as a PDF, email the PDF to yourself (again), open its Spotify playlist, create or refresh that playlist, or delete it for good.
 
 There are no accounts. Names are unique (case-insensitive). The host view is protected by a single host code.
 

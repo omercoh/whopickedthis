@@ -205,6 +205,15 @@ dialog .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 1
 .game-open { background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .game-open:hover .who { text-decoration: underline; }
 @media (max-width: 560px) { .game-row { grid-template-columns: 1fr; } }
+.split-lists { display: grid; gap: 24px; }
+@media (min-width: 760px) { .split-lists { grid-template-columns: 1fr 1fr; } }
+.split-lists > div { min-width: 0; }
+.split-lists .entry-list { margin-top: 10px; }
+.spoiler-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.spoiler-bar p { margin: 0; }
+.game-label { font: 700 1.05rem var(--display); color: var(--cobalt); margin: 0 0 12px; }
+.game-title { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 10px; }
+.name-form { display: grid; gap: 10px; margin-bottom: 12px; }
 .entry form { grid-column: 1 / -1; display: grid; gap: 10px; }
 .grid2 { display: grid; gap: 10px; }
 @media (min-width: 640px) { .grid2 { grid-template-columns: 1fr 2fr auto; align-items: end; } }
@@ -453,6 +462,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       ${name ? `<span class="small muted">משחקים בתור <strong>${esc(name)}</strong> · <button class="linkbtn" data-action="home">החלפה</button></span>` : ''}
     </div>`;
 
+  // Shown on every player page; kept up to date by the page's polling.
+  const gameLabelHtml = (d) => `<p class="game-label" id="game-label" ${d.gameName ? '' : 'hidden'}>${esc(d.gameName)}</p>`;
+  function updateGameLabel(d) {
+    const el = $('#game-label');
+    if (el) { el.textContent = d.gameName || ''; el.hidden = !d.gameName; }
+  }
+
   /* ---------- routing ---------- */
   function route() {
     stopPoll();
@@ -526,6 +542,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         if (swapped) window.scrollTo(0, scrollY);
       }
       else if (next.status === 'setup') { current = next; updateChips(next.players); }
+      updateGameLabel(next);
     }, 5000);
   }
 
@@ -549,7 +566,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         ? '<p class="muted">המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.</p>'
         : '<p class="muted">בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.</p>';
     setView(`
-      ${topbar(d.name)}
+      ${topbar(d.name)}${gameLabelHtml(d)}
       <div class="stack">
         <h2>${heading}</h2>
         ${intro}
@@ -616,7 +633,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     }).join('');
 
     setView(`
-      ${topbar(d.name)}
+      ${topbar(d.name)}${gameLabelHtml(d)}
       ${playlistLinkHtml(d.playlist)}
       <h2>התאימו כל שיר</h2>
       <p class="muted" style="margin-top:8px">הקישו האזנה כדי לשמוע כל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.</p>
@@ -680,7 +697,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   /* ---------- player: waiting + results ---------- */
   function renderWaiting(d) {
     setView(`
-      ${topbar(d.name)}
+      ${topbar(d.name)}${gameLabelHtml(d)}
       <div class="stack">
         ${playlistLinkHtml(d.playlist)}
         <h2>התשובות ננעלו</h2>
@@ -710,7 +727,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const board = leaderboardHtml(d.leaderboard, d.name);
     if (!d.submitted) {
       setView(`
-        ${topbar(d.name)}
+        ${topbar(d.name)}${gameLabelHtml(d)}
         <div class="stack">
           ${playlistLinkHtml(d.playlist)}
           <h2>המשחק הסתיים</h2>
@@ -734,7 +751,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       return `<li class="res ${cls}"><span class="n">${r.n}</span><div>${songTitleHtml(r)}${listen}<p class="verdict">${verdict}</p></div></li>`;
     }).join('');
     setView(`
-      ${topbar(d.name)}
+      ${topbar(d.name)}${gameLabelHtml(d)}
       ${playlistLinkHtml(d.playlist)}
       <h2>הניקוד שלכם</h2>
       <div class="score">${d.score}<small> / ${d.total}</small></div>
@@ -746,7 +763,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   }
 
   /* ---------- host ---------- */
-  const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null, archive: null, openGame: null, editingGame: null };
+  const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null, archive: null, openGame: null, editingGame: null, reveal: false, namingCurrent: false };
 
   async function loadPlaylistsTab() {
     try {
@@ -818,6 +835,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   async function refreshAdmin(force) {
     const d = await api('/admin/overview', { admin: true });
     const sig = JSON.stringify(d);
+    if (d.status !== admin.data?.status) admin.reveal = false; // every new stage starts spoiler-free
     if (!force && sig === admin.sig) return;
     if (!force && isTyping()) { admin.data = d; return; }
     admin.sig = sig;
@@ -865,7 +883,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         <span class="small"><button class="linkbtn" data-action="copy">העתקת קישור לשחקנים</button> · <button class="linkbtn" data-action="signout">התנתקות</button></span>
       </div>
       <section class="panel statusbar">
-        <div><span class="pill">${statusLabel}</span><p class="small muted" style="margin:8px 0 0">${esc(hint)}</p></div>
+        <div>${currentNameHtml(d)}<span class="pill">${statusLabel}</span><p class="small muted" style="margin:8px 0 0">${esc(hint)}</p></div>
         <div class="actions">${actions}</div>
       </section>
       <div class="tabs" role="tablist">
@@ -882,6 +900,24 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     app.oninput = handleSongSearchInput;
     window.scrollTo(0, scrollY);
   }
+
+  function currentNameHtml(d) {
+    if (admin.namingCurrent) {
+      return `<form class="name-form" data-form="current-name" autocomplete="off">
+        <div><label for="current-game-name">שם המשחק</label>
+        <input id="current-game-name" name="game-title" maxlength="60" value="${esc(d.gameName)}" placeholder="למשל: יום הולדת 40" dir="auto"></div>
+        <div class="actions"><button class="btn sm" type="submit">שמירה</button>
+        <button class="btn ghost sm" type="button" data-action="cancel-current-name">ביטול</button></div></form>`;
+    }
+    return `<div class="game-title">${d.gameName ? `<h2>${esc(d.gameName)}</h2>` : ''}
+      <button class="linkbtn small" type="button" data-action="name-current">${d.gameName ? 'שינוי שם' : 'מתן שם למשחק'}</button></div>`;
+  }
+
+  // The host usually plays too, so nothing shows who picked what until they ask.
+  const spoilerBar = () => `<div class="spoiler-bar">
+    <p class="small muted">${admin.reveal ? 'התשובות הנכונות מוצגות.' : 'התשובות הנכונות מוסתרות, כדי שגם המנחה יוכל לשחק.'}</p>
+    <button class="btn ghost sm" type="button" data-action="${admin.reveal ? 'hide-answers' : 'reveal-answers'}">${admin.reveal ? 'הסתרת התשובות' : 'הצגת התשובות (ספוילר)'}</button>
+  </div>`;
 
   // One "who picked what" row, shared by the current game and the archive.
   function entryRow(e, controls) {
@@ -919,12 +955,12 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
             : `<input type="hidden" name="oldName" value="${esc(e.name)}">
           <div><label for="edit-name">שם השחקן</label><input id="edit-name" ${NICK_ATTRS} maxlength="30" required value="${esc(e.name)}" dir="auto"></div>`}
           <div class="song-picker" data-url-field="edit-url">
-            <label for="search-edit-url">שיר</label>
-            <input id="search-edit-url" class="song-search-input" type="text" autocomplete="off" placeholder="הקלידו שם שיר או אמן…" value="${e.url ? esc(songLabel(e)) : ''}">
+            <label for="search-edit-url">${e.url && !admin.reveal ? 'שיר חדש (השיר הנוכחי מוסתר)' : 'שיר'}</label>
+            <input id="search-edit-url" class="song-search-input" type="text" autocomplete="off" placeholder="הקלידו שם שיר או אמן…" value="${e.url && admin.reveal ? esc(songLabel(e)) : ''}">
             <ul class="song-search-results" hidden></ul>
-            <details class="song-link-fallback" ${e.url ? '' : 'open'}>
+            <details class="song-link-fallback" ${e.url && admin.reveal ? '' : 'open'}>
               <summary>או הדביקו קישור ישירות</summary>
-              <input id="edit-url" name="url" type="url" placeholder="https://…${live ? '' : ' (לא חובה)'}" ${live ? 'required' : ''} value="${esc(e.url)}" dir="ltr">
+              <input id="edit-url" name="url" type="url" placeholder="https://…${live ? '' : ' (לא חובה)'}" ${live ? 'required' : ''} value="${admin.reveal ? esc(e.url) : ''}" dir="ltr">
             </details>
           </div>
           <div class="actions"><button class="btn sm" type="submit">שמירה</button>
@@ -936,15 +972,38 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         : live
           ? `<div class="actions" style="align-items:center">${trackNumber(e)}<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">החלפת שיר</button></div>`
           : trackNumber(e);
-      return entryRow(e, controls);
+      if (admin.reveal) return entryRow(e, controls);
+      const own = setup ? controls : live
+        ? `<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">החלפת שיר</button>` : '';
+      return `<li class="entry"><div><span class="who">${esc(e.name)}</span>
+        <span class="link${e.url ? '' : ' waiting-song'}">${e.url ? 'הוסיף/ה שיר' : 'עדיין לא הוסיף/ה שיר'}</span></div>${own}</li>`;
     }).join('');
-    return `<div class="stack">${add}<ul class="entry-list">${rows || '<li class="muted">אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.</li>'}</ul></div>`;
+    if (!admin.reveal && list.length) {
+      const songs = d.entries.filter((e) => e.url)
+        .sort((a, b) => songLabel(a).localeCompare(songLabel(b), undefined, { sensitivity: 'base', numeric: true }))
+        .map((e) => `<li class="entry"><a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a></li>`)
+        .join('');
+      return `<div class="stack">${add}${spoilerBar()}<div class="split-lists">
+        <div><h3>שחקנים</h3><ul class="entry-list">${rows}</ul></div>
+        <div><h3>שירים</h3><ul class="entry-list">${songs || '<li class="muted">עדיין אין שירים.</li>'}</ul></div>
+      </div></div>`;
+    }
+    return `<div class="stack">${add}${list.length ? spoilerBar() : ''}<ul class="entry-list">${rows || '<li class="muted">אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.</li>'}</ul></div>`;
   }
 
   function picksTab(d) {
     if (!d.entries.length) return '<p class="muted">אין עדיין שחקנים.</p>';
     const tracks = [...d.entries].sort((a, b) => a.n - b.n);
     const players = [...d.entries].sort(byName);
+    if (d.status !== 'finished' && !admin.reveal) {
+      const rows = players.map((p) => {
+        const done = d.submissions.some((s) => nk(s.name) === nk(p.name));
+        const reset = done ? `<button class="btn ghost sm" data-action="reset-guess" data-name="${esc(p.name)}">איפוס</button>` : '';
+        return `<li class="entry"><div><span class="who">${esc(p.name)}</span>
+          <span class="link${done ? '' : ' waiting-song'}">${done ? 'הגיש/ה תשובות' : 'עדיין לא הגיש/ה'}</span></div>${reset}</li>`;
+      }).join('');
+      return `<div class="stack">${spoilerBar()}<ul class="entry-list">${rows}</ul></div>`;
+    }
     const head = tracks.map((t) => `<th>שיר מס׳ ${t.n}<small>${esc(t.name)}</small></th>`).join('');
     const body = players.map((p) => {
       const sub = d.submissions.find((s) => nk(s.name) === nk(p.name));
@@ -960,7 +1019,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         ? `<button class="btn ghost sm" data-action="reset-guess" data-name="${esc(p.name)}">איפוס</button>` : '';
       return `<tr class="${sub ? '' : 'waiting'}"><td>${esc(p.name)}</td><td>${score}</td>${cells}<td>${reset}</td></tr>`;
     }).join('');
-    return `<div class="stack">
+    return `<div class="stack">${d.status === 'finished' ? '' : spoilerBar()}
       <p class="small muted">ירוק פירושו נכון, אדום פירושו לא נכון. כותרות השירים מראות מי באמת בחר כל שיר.</p>
       <div class="scroll"><table class="matrix"><thead><tr><th>שחקן</th><th>ניקוד</th>${head}<th></th></tr></thead><tbody>${body}</tbody></table></div>
     </div>`;
@@ -1010,6 +1069,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const { games, emailConfigured } = admin.archive;
     const buttons = (g) => `<div class="actions">
       ${g.playlist ? `<a class="btn ghost sm" href="${esc(safeUrl(g.playlist.url))}" target="_blank" rel="noopener noreferrer">פלייליסט</a>` : ''}
+      <button class="btn ghost sm" type="button" data-action="refresh-playlist" data-id="${esc(g.id)}">${g.playlist ? 'רענון פלייליסט' : 'יצירת פלייליסט'}</button>
       <button class="btn ghost sm" type="button" data-action="game-pdf" data-id="${esc(g.id)}">הורדת PDF</button>
       <button class="btn ghost sm" type="button" data-action="email-game" data-id="${esc(g.id)}">שליחה למייל</button>
       <button class="btn ghost sm" type="button" data-action="rename-game" data-id="${esc(g.id)}">שינוי שם</button>
@@ -1228,6 +1288,19 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     else if (act === 'rename-game') { admin.editingGame = el.dataset.id; drawAdmin(); $('#game-name')?.focus(); }
     else if (act === 'cancel-game-rename') { admin.editingGame = null; drawAdmin(); }
     else if (act === 'game-pdf') { downloadGamePdf(el); }
+    else if (act === 'refresh-playlist') {
+      setBusy(el, true, 'מעדכנים…');
+      await mutate(() => api('/admin/games/playlist', { method: 'POST', admin: true, body: { id: el.dataset.id } }).then(() => { admin.playlists = null; }), 'הפלייליסט מוכן');
+      setBusy(el, false);
+    }
+    else if (act === 'name-current') { admin.namingCurrent = true; drawAdmin(); $('#current-game-name')?.focus(); }
+    else if (act === 'cancel-current-name') { admin.namingCurrent = false; drawAdmin(); }
+    else if (act === 'hide-answers') { admin.reveal = false; admin.editing = null; drawAdmin(); }
+    else if (act === 'reveal-answers') {
+      if (await askConfirm({ title: 'זהירות, ספוילר!', body: 'זה יראה לכם מי בחר כל שיר. אם גם אתם משחקים, זה יהרוס לכם את הניחושים.', ok: 'הצגת התשובות', danger: true })) {
+        admin.reveal = true; admin.editing = null; drawAdmin();
+      }
+    }
     else if (act === 'email-game') {
       setBusy(el, true, 'שולחים…');
       await mutate(() => api('/admin/games/email', { method: 'POST', admin: true, body: { id: el.dataset.id } }), 'ה-PDF נשלח למייל');
@@ -1265,8 +1338,19 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       e.preventDefault();
       const fd = new FormData(entryForm);
       const body = { name: fd.get('player-nick'), url: fd.get('url') };
-      if (fd.get('oldName')) body.oldName = fd.get('oldName');
+      if (fd.get('oldName')) {
+        body.oldName = fd.get('oldName');
+        // The current song isn't shown while answers are hidden, so blank means "keep it".
+        if (!body.url.trim() && !admin.reveal) body.url = admin.data.entries.find((x) => x.name === body.oldName)?.url;
+      }
       mutate(() => api('/admin/entry', { method: 'POST', admin: true, body }).then(() => { admin.editing = null; }), body.oldName ? 'נשמר' : 'השחקן נוסף');
+      return;
+    }
+    const nameForm = e.target.closest('form[data-form="current-name"]');
+    if (nameForm) {
+      e.preventDefault();
+      const name = new FormData(nameForm).get('game-title');
+      mutate(() => api('/admin/game-name', { method: 'POST', admin: true, body: { name } }).then(() => { admin.namingCurrent = false; }), 'שם המשחק עודכן');
       return;
     }
     const songForm = e.target.closest('form[data-form="song"]');

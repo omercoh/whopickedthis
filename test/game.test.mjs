@@ -193,7 +193,7 @@ test('host can add a player without a song link; they add it later, or the host 
   const cyLogin = (await c.post('/login', { name: 'Cy' })).data;
   assert.deepEqual(cyLogin, {
     status: 'setup', name: 'Cy', registered: true, url: null, title: null, artist: null, image: null,
-    players: ['Ana', 'Ben', 'Cy'],
+    players: ['Ana', 'Ben', 'Cy'], gameName: null,
   });
 
   // Cy adds their own song, the last one needed -> the game auto-starts
@@ -268,7 +268,7 @@ test('full flow: submit, scoring, results only after finish', async () => {
   assert.equal((await c.post('/submit', { name: 'Ana', guesses: anaGuesses })).status, 200);
   assert.equal((await c.post('/submit', { name: 'Ana', guesses: anaGuesses })).status, 409); // no double submit
   // while live: no score leaked
-  assert.deepEqual((await c.post('/login', { name: 'Ana' })).data, { status: 'live', name: 'Ana', submitted: true, playlist: null });
+  assert.deepEqual((await c.post('/login', { name: 'Ana' })).data, { status: 'live', name: 'Ana', submitted: true, playlist: null, gameName: null });
 
   const benGuesses = await answers(c, 'Ben', 'wrong');
   assert.equal((await c.post('/submit', { name: 'Ben', guesses: benGuesses })).status, 200);
@@ -300,7 +300,7 @@ test('full flow: submit, scoring, results only after finish', async () => {
   assert.deepEqual(rBen.leaderboard, expectedLeaderboard);
 
   const rCy = (await c.post('/login', { name: 'Cy' })).data;
-  assert.deepEqual(rCy, { status: 'finished', name: 'Cy', submitted: false, leaderboard: expectedLeaderboard, playlist: null });
+  assert.deepEqual(rCy, { status: 'finished', name: 'Cy', submitted: false, leaderboard: expectedLeaderboard, playlist: null, gameName: null });
 
   assert.equal((await c.post('/submit', { name: 'Cy', guesses: {} })).status, 409);
   assert.equal((await c.post('/join', { name: 'Late', url: SP('z') })).status, 409);
@@ -565,7 +565,7 @@ test('archive: a finished game is saved without guesses or scores, and emailed a
 
   const games = await archive(c);
   assert.equal(games.length, 1);
-  assert.deepEqual(Object.keys(games[0]).sort(), ['emailedAt', 'endedAt', 'id', 'playlist', 'playlistId', 'songs']);
+  assert.deepEqual(Object.keys(games[0]).sort(), ['emailedAt', 'endedAt', 'id', 'name', 'playlist', 'playlistId', 'songs']);
   assert.deepEqual(Object.fromEntries(games[0].songs.map((s) => [s.name, s.url])), { Ana: SP('a'), Ben: YT('b'), 'נועה': SP('c') });
   assert.deepEqual(Object.keys(games[0].songs[0]).sort(), ['artist', 'image', 'n', 'name', 'platform', 'title', 'url']);
   assert.ok(games[0].emailedAt);
@@ -734,4 +734,84 @@ test('host can swap a song while live or reopened; answers stay and the playlist
   await c.admin('POST', '/status', { status: 'finished' });
   const urls = (await archive(c)).map((g) => g.songs.find((s) => s.name === 'Ben').url);
   assert.deepEqual(urls.sort(), [SP('fixed'), SP('late')].sort());
+});
+
+test('the current game has a name that players see and the archive keeps', async () => {
+  const names = [];
+  const store = memoryStore();
+  await connectSpotify(store);
+  const spotifyApi = fakeSpotifyApi({
+    createPlaylist: async (token, user, name) => { names.push(name); return { id: 'pl1', url: 'https://open.spotify.com/playlist/pl1' }; },
+  });
+  const c = client(store, stubMeta, stubSearch, spotifyApi);
+  const seen = async (name = 'Ana') => (await c.post('/login', { name })).data.gameName;
+  assert.equal((await c.call('POST', '/admin/game-name', { name: 'x' }, 'wrong')).status, 401);
+  assert.equal((await c.admin('POST', '/game-name', { name: 'x'.repeat(61) })).status, 400);
+  await c.admin('POST', '/game-name', { name: ' Party ' });
+  assert.equal(await seen('Newcomer'), 'Party'); // while picking a song, even before registering
+
+  for (const name of ['Ana', 'Ben', 'Cy']) await c.post('/join', { name, url: SP(name) }); // auto-starts
+  assert.equal(await seen(), 'Party');
+  assert.match(names[0], /Party$/);
+  await c.admin('POST', '/status', { status: 'finished' });
+  let [game] = await archive(c);
+  assert.equal(game.name, 'Party');
+
+  // until it is reset, the finished game is renamed in both places at once
+  await c.admin('POST', '/games/rename', { id: game.id, name: 'Two' });
+  assert.equal(await seen(), 'Two');
+  await c.admin('POST', '/game-name', { name: 'Three' });
+  [game] = await archive(c);
+  assert.equal(game.name, 'Three');
+
+  await c.admin('POST', '/status', { status: 'setup' }); // a new round starts unnamed
+  assert.equal(await seen(), null);
+  await c.admin('POST', '/game-name', { name: 'Next' });
+  assert.equal((await archive(c))[0].name, 'Three');
+});
+
+test('archive: a playlist can be created or refreshed later', async () => {
+  const store = memoryStore();
+  const created = [];
+  const replaced = [];
+  let down = false;
+  const spotifyApi = fakeSpotifyApi({
+    createPlaylist: async (token, user, name) => {
+      if (down) throw new Error('down');
+      created.push(name);
+      return { id: `pl${created.length}`, url: `https://open.spotify.com/playlist/pl${created.length}` };
+    },
+    replaceTracks: async (token, id, uris) => { replaced.push([id, uris.length]); },
+  });
+  const c = await liveGame({ store, spotifyApi }); // Spotify isn't connected yet
+  await c.admin('POST', '/status', { status: 'finished' });
+  const [{ id, playlist }] = await archive(c);
+  assert.equal(playlist, null);
+  const refresh = (gid = id) => c.admin('POST', '/games/playlist', { id: gid });
+  const urlOf = async (gid) => (await archive(c)).find((g) => g.id === gid).playlist?.url;
+
+  assert.equal((await refresh()).status, 409); // not connected
+  await connectSpotify(store);
+  assert.equal((await refresh('nope')).status, 404);
+  down = true;
+  assert.equal((await refresh()).status, 502);
+  down = false;
+  assert.equal((await refresh()).status, 200);
+  assert.equal(await urlOf(id), 'https://open.spotify.com/playlist/pl1');
+  assert.ok((await c.post('/login', { name: 'Ana' })).data.playlist); // players of the finished game get it too
+  assert.equal((await c.admin('GET', '/playlists')).data.playlists.length, 1);
+
+  assert.equal((await refresh()).status, 200); // now it only updates the existing one
+  assert.equal(created.length, 1);
+  assert.deepEqual(replaced, [['pl1', 2]]);
+
+  // a reopened game shares the playlist; refreshing the old record leaves it alone
+  await c.admin('POST', '/status', { status: 'live' });
+  await c.admin('POST', '/status', { status: 'finished' });
+  const newer = (await archive(c)).find((g) => g.id !== id).id;
+  assert.equal(await urlOf(newer), 'https://open.spotify.com/playlist/pl1');
+  assert.equal((await refresh(id)).status, 200);
+  assert.equal(replaced.length, 1);
+  assert.equal(await urlOf(id), 'https://open.spotify.com/playlist/pl2');
+  assert.equal(await urlOf(newer), 'https://open.spotify.com/playlist/pl1');
 });
