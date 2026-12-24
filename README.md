@@ -8,9 +8,13 @@ A party quiz. Everyone picks one song (a Spotify or YouTube link). When the host
 2. **Live.** The host presses *Start quiz*. Each player enters their name, taps *Listen* on a track to open it in Spotify or YouTube, and picks who chose it. Their own song is skipped. Each person can be matched to one song only.
 3. **Finished.** The host presses *End game and show results*. Each player enters their name again and sees only their own score and which answers were right or wrong. The host's Selections tab shows everyone's answers and scores at any time.
 
+### Starting over
+
+*Reset game* keeps the players but clears their songs and answers, so everyone picks a new song. *Remove all players* clears the players too. A finished game stays in the archive either way; one that hasn't ended is not saved.
+
 ### Game archive
 
-Every game that ends is saved to the archive: its songs and who picked each one (no answers or scores). Reopening a game and ending it again adds a new record; delete the outdated one if you don't need it. The host's Game archive tab lists all past games. Click one to see its songs with their links, download it as a PDF, email the PDF to yourself (again), open its Spotify playlist if it has one, or delete it for good.
+Every game that ends is saved to the archive: its songs and who picked each one (no answers or scores). Reopening a game and ending it again adds a new record; delete the outdated one if you don't need it. The host's Game archive tab lists all past games. Click one to see its songs with their links, give it a name (also shown in the PDF and email), download it as a PDF, email the PDF to yourself (again), open its Spotify playlist if it has one, or delete it for good.
 
 There are no accounts. Names are unique (case-insensitive). The host view is protected by a single host code.
 

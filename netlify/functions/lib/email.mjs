@@ -12,7 +12,7 @@ const TIMEOUT_MS = 6000;
 export const isConfigured = () => !!(process.env.RESEND_API_KEY && process.env.ARCHIVE_EMAIL);
 
 export async function sendGame(game, pdf) {
-  const date = formatGameDate(game.endedAt);
+  const label = game.name || `המשחק מ-${formatGameDate(game.endedAt)}`;
   const res = await fetchWithTimeout('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -22,7 +22,7 @@ export async function sendGame(game, pdf) {
     body: JSON.stringify({
       from: process.env.EMAIL_FROM || DEFAULT_FROM,
       to: [process.env.ARCHIVE_EMAIL],
-      subject: `מי בחר את זה? המשחק מ-${date}`,
+      subject: `מי בחר את זה? ${label}`,
       html: `<p dir="rtl">המשחק הסתיים. רשימת ${game.songs.length} השירים ומי בחר כל אחד מצורפת כקובץ PDF.</p>`,
       attachments: [{ filename: pdfFileName(game), content: pdf.toString('base64') }],
     }),

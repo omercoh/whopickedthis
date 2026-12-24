@@ -8,7 +8,7 @@
 //                          (url/platform/title/artist/image are null until a song link is set)
 //   guesses/<nameKey>   -> { name, guesses: { [songId]: playerName }, submittedAt }
 //   playlists/<id>      -> { id, url, name, createdAt, trackCount }  (history of every game's playlist)
-//   games/<id>          -> { id, endedAt, playlistId, songs: [{ n, name, url, platform, title, artist, image }], emailedAt }
+//   games/<id>          -> { id, name?, endedAt, playlistId, songs: [{ n, name, url, platform, title, artist, image }], emailedAt }
 //                          (archive of finished games; no guesses or scores)
 //   spotify-auth        -> { refreshToken, userId, displayName, connectedAt }  (one connected account)
 //   spotify-oauth-state -> { state, createdAt }  (single-use CSRF token for the connect flow)
@@ -30,6 +30,7 @@ export class HttpError extends Error {
 export const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 60;
 const MAX_NAME = 30;
+const MAX_GAME_NAME = 60;
 
 // Strip invisible bidi/formatting marks (e.g. U+200F RIGHT-TO-LEFT MARK) that
 // mobile keyboards silently insert into RTL text, especially on devices set
@@ -115,6 +116,22 @@ const publicSong = (e) => ({
 async function clearGuesses(store) {
   const { blobs } = await store.list({ prefix: 'guesses/' });
   await Promise.all(blobs.map((b) => store.delete(b.key)));
+}
+
+// Keeps the players but forgets their songs. Fresh song ids reshuffle the track
+// order, so a player's position doesn't carry over to the next game.
+async function clearSongs(store) {
+  const entries = await listJson(store, 'entries/');
+  await Promise.all(entries.map((e) => store.setJSON(entryKey(e.name), {
+    name: e.name,
+    url: null,
+    platform: null,
+    title: null,
+    artist: null,
+    image: null,
+    songId: randomBytes(4).toString('hex'),
+    createdAt: e.createdAt,
+  })));
 }
 
 const playlistKey = (id) => 'playlists/' + encodeURIComponent(id);
@@ -222,9 +239,8 @@ async function emailGame(store, game, mailer) {
   const playlist = await currentPlaylistInfo(store, game);
   await mailer.sendGame(game, await renderGamePdf(game, playlist));
   // Skip the update if the host deleted the game in the meantime.
-  if (await store.get(gameKey(game.id), { type: 'json' })) {
-    await store.setJSON(gameKey(game.id), { ...game, emailedAt: Date.now() });
-  }
+  const current = await store.get(gameKey(game.id), { type: 'json' });
+  if (current) await store.setJSON(gameKey(game.id), { ...current, emailedAt: Date.now() });
 }
 
 // Best-effort: the game is already saved, and the host can send it again.
@@ -281,6 +297,15 @@ async function adminEmailGame(store, body, mailer) {
 async function adminGamePdf(store, query) {
   const game = await getArchivedGame(store, query?.id);
   return renderGamePdf(game, await currentPlaylistInfo(store, game));
+}
+
+// An empty name goes back to showing just the date.
+async function adminRenameGame(store, body) {
+  const name = normName(body?.name);
+  if (name.length > MAX_GAME_NAME) throw new HttpError(400, `שם משחק יכול להכיל עד ${MAX_GAME_NAME} תווים.`);
+  const game = await getArchivedGame(store, body?.id);
+  await store.setJSON(gameKey(game.id), { ...game, name: name || null });
+  return { ok: true };
 }
 
 async function adminDeleteGame(store, body) {
@@ -553,6 +578,7 @@ async function adminSetStatus(store, body, spotifyApi, mailer) {
   } else if (next === 'setup' && (from === 'live' || from === 'finished')) {
     await ensureArchived(store, mailer);
     await clearGuesses(store);
+    await clearSongs(store);
     await store.setJSON('meta', { status: next, playlistId: null });
     return { ok: true, status: next };
   } else {
@@ -709,6 +735,7 @@ export async function handle(
       case 'GET /admin/games': return ok(await adminListGames(store, mailer));
       case 'GET /admin/games/pdf': return { status: 200, pdf: await adminGamePdf(store, query) };
       case 'POST /admin/games/email': return ok(await adminEmailGame(store, body, mailer));
+      case 'POST /admin/games/rename': return ok(await adminRenameGame(store, body));
       case 'POST /admin/games/delete': return ok(await adminDeleteGame(store, body));
       case 'GET /admin/spotify/status': return ok(await spotifyStatus(store));
       case 'POST /admin/spotify/disconnect': return ok(await spotifyDisconnect(store));
