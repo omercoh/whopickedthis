@@ -24,7 +24,7 @@ test('playlist calls use the current Spotify endpoints', async (t) => {
     'PUT /playlists/pl1',
     'DELETE /me/library?uris=spotify%3Aplaylist%3Apl1',
   ]);
-  assert.equal(calls[0][2].public, false);
+  assert.equal(calls[0][2].public, true); // players must be able to open the link
   assert.deepEqual(calls[1][2], { uris: ['spotify:track:a'] });
   assert.deepEqual(calls[2][2], { uris: ['spotify:track:b'] });
 });

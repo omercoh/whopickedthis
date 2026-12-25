@@ -68,6 +68,7 @@ a { color: inherit; }
 /* top bar */
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .brand { font: 800 1.1rem var(--display); letter-spacing: -0.01em; text-decoration: none; }
+.game-playlist { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .lang-row { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 .lang-btn {
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; cursor: pointer;
@@ -131,6 +132,11 @@ input:focus, select:focus { border-color: var(--cobalt); }
   border: 2px solid var(--ink); border-radius: 999px; padding: 6px 16px 6px 12px; min-height: 40px;
 }
 .listen::before { content: ''; border-left: 11px solid currentColor; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+.listen[aria-expanded=true]::before { width: 11px; height: 11px; border: 0; background: currentColor; }
+.listen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+button.listen { font-family: inherit; font-size: inherit; color: inherit; background: none; cursor: pointer; }
+.player { display: block; width: 100%; height: 152px; border: 0; border-radius: 12px; }
+.player.youtube { height: auto; aspect-ratio: 16 / 9; }
 .listen:hover { background: var(--ink); color: var(--paper); }
 .track .body > * + *, .res > div > * + * { margin-top: 10px; }
 .mine-note { font-weight: 700; }
@@ -348,6 +354,9 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'שיר מס׳ {0}': 'Song {0}',
     'פלייליסט המשחק בספוטיפיי: {0}': 'Game playlist on Spotify: {0}',
     'האזנה ב-{0}': 'Listen on {0}',
+    'האזנה': 'Listen',
+    'סגירת הנגן': 'Close player',
+    'פתיחה ב-{0}': 'Open in {0}',
     'רשת': 'the web',
     'התאמת השירים': 'Match the songs',
     'התאימו כל שיר': 'Match every song',
@@ -417,6 +426,29 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : '#'; } catch { return '#'; } };
   const PLATFORM = { spotify: 'Spotify', youtube: 'YouTube' };
+  // The song's page in Spotify's or YouTube's own embedded player, or null when
+  // the link doesn't name a song (such as a shortened link).
+  function embedUrl(s) {
+    let u;
+    try { u = new URL(s.url); } catch { return null; }
+    if (s.platform === 'spotify') {
+      const id = u.pathname.match(/\/track\/([A-Za-z0-9]+)/)?.[1];
+      return id ? `https://open.spotify.com/embed/track/${id}` : null;
+    }
+    if (s.platform === 'youtube') {
+      const id = u.hostname.endsWith('youtu.be') ? u.pathname.slice(1) : u.searchParams.get('v') || u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1];
+      return /^[\w-]+$/.test(id || '') ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1` : null;
+    }
+    return null;
+  }
+  // A button that plays the song on this page, next to the link that opens it in its app.
+  function listenHtml(s) {
+    const site = PLATFORM[s.platform] || t('רשת');
+    const link = (cls, text) => `<a class="${cls}" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+    const embed = embedUrl(s);
+    if (!embed) return link('listen', t('האזנה ב-{0}', site));
+    return `<div class="listen-row"><button class="listen" type="button" aria-expanded="false" data-embed="${esc(embed)}" data-platform="${esc(s.platform)}" data-title="${esc(songLabel(s))}">${t('האזנה')}</button>${link('small muted', t('פתיחה ב-{0}', site))}</div>`;
+  }
   const songLabel = (s) => (s.artist && s.title ? `${s.artist} - ${s.title}` : s.title || t('שיר מס׳ {0}', s.n));
   const songTitleHtml = (s) => {
     const thumb = s.image ? `<img class="thumb" src="${esc(safeUrl(s.image))}" alt="" loading="lazy" onerror="this.remove()">` : '';
@@ -611,6 +643,25 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     window.scrollTo(0, scrollY);
   });
 
+  /* ---------- in-page player ---------- */
+  // Loads a player only when asked, and one at a time so songs never overlap.
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-embed]');
+    if (!btn) return;
+    const wasOpen = btn.getAttribute('aria-expanded') === 'true';
+    $$('.player', app).forEach((el) => el.remove());
+    $$('[data-embed]', app).forEach((el) => { el.setAttribute('aria-expanded', 'false'); el.textContent = t('האזנה'); });
+    if (wasOpen) return;
+    const frame = document.createElement('iframe');
+    frame.className = `player ${btn.dataset.platform}`;
+    frame.title = btn.dataset.title;
+    frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+    frame.src = btn.dataset.embed;
+    btn.closest('.listen-row').after(frame);
+    btn.setAttribute('aria-expanded', 'true');
+    btn.textContent = t('סגירת הנגן');
+  });
+
   /* ---------- routing ---------- */
   function route() {
     stopPoll();
@@ -676,7 +727,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     if (d.status === 'setup') renderSetup(d);
     else if (d.status === 'live') (d.submitted ? renderWaiting(d) : renderQuiz(d));
     else renderFinished(d);
-    const sig = (x) => [x.status, x.submitted, x.registered, x.url, ...(x.songs || []).map((s) => s.url)].join('|');
+    const sig = (x) => [x.status, x.submitted, x.registered, x.url, x.playlist?.url, ...(x.songs || []).map((s) => s.url)].join('|');
     startPoll(async () => {
       const next = await api('/login', { method: 'POST', body: { name: d.name } });
       if (sig(next) !== sig(current)) {
@@ -767,7 +818,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const rows = d.songs.map((s) => {
       const mine = s.id === d.mySongId;
       const label = songLabel(s);
-      const listen = `<a class="listen" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${t('האזנה ב-{0}', PLATFORM[s.platform] || t('רשת'))}</a>`;
+      const listen = listenHtml(s);
       if (mine) {
         return `<li class="track mine"><span class="n">${s.n}</span><div class="body">${songTitleHtml(s)}${listen}<p class="mine-note">${t('בחרת בשיר הזה. דלגו עליו.')}</p></div></li>`;
       }
@@ -888,7 +939,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       : d.score >= d.total / 2 ? t('אוזן מוצקה לטעם של החברים שלכם.')
       : t('יש עוד מקום להכיר את החברים שלכם טוב יותר.');
     const rows = d.review.map((r) => {
-      const listen = `<a class="listen" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">${t('האזנה ב-{0}', PLATFORM[r.platform] || t('רשת'))}</a>`;
+      const listen = listenHtml(r);
       let cls, verdict;
       if (r.own) { cls = 'own'; verdict = t('<strong>שלכם.</strong> בחרתם בשיר הזה.'); }
       else if (r.correct) { cls = 'good'; verdict = t('<strong>נכון.</strong> {0} בחר/ה בו.', esc(r.answer)); }
@@ -908,7 +959,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   }
 
   /* ---------- host ---------- */
-  const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null, archive: null, openGame: null, editingGame: null, reveal: false, showSongs: false, namingCurrent: false };
+  const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null, archive: null, openGame: null, editingGame: null, reveal: false, showSongs: false, playlistError: '', namingCurrent: false };
 
   async function loadPlaylistsTab() {
     try {
@@ -1030,6 +1081,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       <section class="panel statusbar">
         <div>${currentNameHtml(d)}<span class="pill">${statusLabel}</span><p class="small muted" style="margin:8px 0 0">${esc(hint)}</p></div>
         <div class="actions">${actions}</div>
+        ${status === 'live' ? currentPlaylistHtml(d) : ''}
       </section>
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" data-action="tab" data-tab="players" aria-selected="${admin.tab === 'players'}">שחקנים ושירים</button>
@@ -1044,6 +1096,12 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     app.onsubmit = adminSubmit;
     app.oninput = handleSongSearchInput;
     window.scrollTo(0, scrollY);
+  }
+
+  function currentPlaylistHtml(d) {
+    return `<div class="game-playlist">${d.playlist ? playlistLinkHtml(d.playlist) : '<span class="small">לא נוצר פלייליסט למשחק הזה.</span>'}
+      <button class="btn ghost sm" type="button" data-action="current-playlist">${d.playlist ? 'רענון פלייליסט' : 'יצירת פלייליסט'}</button>
+      ${admin.playlistError ? `<p class="error" role="alert">${esc(admin.playlistError)}</p>` : ''}</div>`;
   }
 
   function currentNameHtml(d) {
@@ -1447,6 +1505,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       setBusy(el, true, 'מעדכנים…');
       await mutate(() => api('/admin/games/playlist', { method: 'POST', admin: true, body: { id: el.dataset.id } }).then(() => { admin.playlists = null; }), 'הפלייליסט מוכן');
       setBusy(el, false);
+    }
+    else if (act === 'current-playlist') {
+      setBusy(el, true, 'מעדכנים…');
+      await mutate(() => api('/admin/game-playlist', { method: 'POST', admin: true })
+        .then(() => { admin.playlists = null; admin.playlistError = ''; }, (err) => { admin.playlistError = err.message; throw err; }), 'הפלייליסט מוכן');
+      setBusy(el, false);
+      if (admin.playlistError && adminCode) drawAdmin();
     }
     else if (act === 'name-current') { admin.namingCurrent = true; drawAdmin(); $('#current-game-name')?.focus(); }
     else if (act === 'cancel-current-name') { admin.namingCurrent = false; drawAdmin(); }

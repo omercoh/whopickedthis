@@ -39,7 +39,12 @@ async function tokenRequest(bodyParams) {
     headers: { authorization: basicAuthHeader(id, secret), 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(bodyParams).toString(),
   });
-  if (!res.ok) throw new Error(`spotify token request failed: ${res.status}`);
+  if (!res.ok) {
+    const text = await res.text();
+    const err = new Error(`spotify token request failed: ${res.status} ${text.slice(0, 300)}`);
+    err.spotifyStatus = res.status;
+    throw err;
+  }
   return res.json();
 }
 
@@ -74,10 +79,12 @@ export async function getCurrentUser(accessToken) {
   return { id: data.id, displayName: data.display_name || data.id };
 }
 
+// Public, so that players can open the link: only the owner and people they
+// invite can open a private playlist.
 export async function createPlaylist(accessToken, name) {
   const data = await spotifyApi(accessToken, '/me/playlists', {
     method: 'POST',
-    body: JSON.stringify({ name, public: false, description: 'מי בחר את זה - כל השירים של המשחק הזה' }),
+    body: JSON.stringify({ name, public: true, description: 'מי בחר את זה - כל השירים של המשחק הזה' }),
   });
   return { id: data.id, url: data.external_urls?.spotify ?? `https://open.spotify.com/playlist/${data.id}` };
 }
