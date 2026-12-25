@@ -16,6 +16,11 @@ http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     let raw = '';
     for await (const chunk of req) raw += chunk;
+    // Like api.mjs: a POST without a JSON body is refused.
+    if (req.method === 'POST' && !raw) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'בקשה לא תקינה.' }));
+    }
     const { status, data, pdf } = await handle({
       method: req.method,
       path: url.pathname,
