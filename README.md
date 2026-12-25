@@ -22,7 +22,7 @@ Player pages are in Hebrew, with a button to switch to English and back; each br
 
 ### Fixing a song mid-game
 
-While the quiz is running, the host can still replace a player's song in the Players and songs tab. Submitted answers are kept, and the game's Spotify playlist is updated. To fix a song after the game ended, reopen the quiz first; ending it again adds a corrected record to the archive.
+While the quiz is running, the host can still replace a player's song in the Players and songs tab. Submitted answers are kept, and the game's Spotify playlist is updated. If the playlist wasn't created when the quiz started, the host can create it from the top of the host view, which also shows Spotify's error if there is one. Playlists are public, so anyone with the link can open them. To fix a song after the game ended, reopen the quiz first; ending it again adds a corrected record to the archive.
 
 ### Starting over
 

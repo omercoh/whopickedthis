@@ -384,6 +384,37 @@ async function adminRefreshGamePlaylist(store, body, spotifyApi) {
   }
 }
 
+// Creates the running game's playlist when that failed at the start, or brings
+// it up to date. Unlike at the start, the host is told what went wrong.
+async function adminCurrentPlaylist(store, spotifyApi) {
+  const meta = await getMeta(store);
+  if (meta.status !== 'live') throw new HttpError(409, 'אפשר ליצור פלייליסט מכאן רק כשהחידון פעיל.');
+  if (!(await getSpotifyAuth(store))) {
+    throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בלשונית ״פלייליסטים״ ונסו שוב.');
+  }
+  const entries = await loadEntries(store);
+  if (!spotifyTrackUris(entries, spotifyApi).length) {
+    throw new HttpError(400, 'אין במשחק הזה שירים מספוטיפיי, אז אי אפשר ליצור לו פלייליסט.');
+  }
+  const record = meta.playlistId ? await store.get(playlistKey(meta.playlistId), { type: 'json' }) : null;
+  try {
+    if (record) {
+      await replacePlaylistSongs(store, record, entries, spotifyApi);
+      return { ok: true };
+    }
+    const playlistId = await createGamePlaylist(store, entries, meta.gameName, Date.now(), spotifyApi);
+    if (!playlistId) throw new Error('spotify returned no access token');
+    // Read again: the host may have ended or reset the game while Spotify was busy.
+    const now = await getMeta(store);
+    if (now.status !== 'setup' && now.gameId === meta.gameId) await store.setJSON('meta', { ...now, playlistId });
+    return { ok: true };
+  } catch (err) {
+    console.warn('creating the playlist failed', err?.message || err);
+    const code = err?.spotifyStatus ? ` (שגיאה ${err.spotifyStatus} מספוטיפיי)` : '';
+    throw new HttpError(502, `יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בלשונית ״פלייליסטים״.${code}`);
+  }
+}
+
 async function adminDeleteGame(store, body) {
   if (!body?.id) throw new HttpError(400, 'חסר מזהה משחק.');
   await store.delete(gameKey(body.id));
@@ -586,6 +617,7 @@ async function adminOverview(store) {
   return {
     status: meta.status,
     gameName: meta.gameName ?? null,
+    playlist: await currentPlaylistInfo(store, meta),
     minPlayers: MIN_PLAYERS,
     entries: entries.map((e) => ({ ...publicSong(e), name: e.name })),
     submissions: rows.map((r) => {
@@ -833,6 +865,7 @@ export async function handle(
       case 'GET /spotify/callback': return redirect(await spotifyCallback(store, query, origin, spotifyApi));
       case 'GET /admin/overview': return ok(await adminOverview(store));
       case 'POST /admin/game-name': return ok(await adminNameCurrentGame(store, body));
+      case 'POST /admin/game-playlist': return ok(await adminCurrentPlaylist(store, spotifyApi));
       case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta));
       case 'POST /admin/entry/song': return ok(await adminChangeSong(store, body, fetchMeta, spotifyApi));
       case 'POST /admin/entry/delete': return ok(await adminDeleteEntry(store, body));

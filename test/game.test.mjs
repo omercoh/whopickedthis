@@ -450,6 +450,43 @@ test('game playlist: skipped gracefully when not connected, all-YouTube, or Spot
   assert.equal((await c.post('/login', { name: 'Ana' })).data.playlist, null);
 });
 
+test('game playlist: the host can create it while the quiz is running', async () => {
+  const store = memoryStore();
+  await connectSpotify(store);
+  let failure = Object.assign(new Error('refused'), { spotifyStatus: 403 });
+  let created = 0;
+  const replaced = [];
+  const c = client(store, stubMeta, stubSearch, fakeSpotifyApi({
+    createPlaylist: async () => { if (failure) throw failure; created++; return { id: 'pl1', url: 'https://open.spotify.com/playlist/pl1' }; },
+    replaceTracks: async (_, id, uris) => { replaced.push([id, uris.length]); },
+  }));
+  for (const [name, url] of [['Ana', SP('a')], ['Ben', SP('b')], ['Cy', SP('c')]]) await c.admin('POST', '/entry', { name, url });
+  assert.equal((await c.admin('POST', '/game-playlist')).status, 409); // not started yet
+  await c.admin('POST', '/status', { status: 'live' });
+  await c.post('/submit', { name: 'Ana', guesses: {} });
+  const before = await store.get('meta', { type: 'json' });
+  assert.equal((await c.admin('GET', '/overview')).data.playlist, null);
+
+  const refused = await c.admin('POST', '/game-playlist');
+  assert.equal(refused.status, 502);
+  assert.match(refused.data.error, /403/);
+  assert.deepEqual(await store.get('meta', { type: 'json' }), before);
+
+  failure = null;
+  assert.equal((await c.admin('POST', '/game-playlist')).status, 200);
+  assert.deepEqual(await store.get('meta', { type: 'json' }), { ...before, playlistId: 'pl1' });
+  assert.equal((await c.post('/login', { name: 'Ana' })).data.playlist.url, 'https://open.spotify.com/playlist/pl1');
+  assert.ok((await c.admin('GET', '/overview')).data.playlist);
+
+  assert.equal((await c.admin('POST', '/game-playlist')).status, 200); // again: updates the same one
+  assert.equal(created, 1);
+  assert.deepEqual(replaced, [['pl1', 3]]);
+
+  await store.delete('spotify-auth');
+  assert.equal((await c.admin('POST', '/game-playlist')).status, 409);
+  assert.equal((await c.call('POST', '/admin/game-playlist', {}, 'wrong')).status, 401);
+});
+
 test('game playlist: the link survives finish/reopen, and is cleared (but kept in history) on reset', async () => {
   const store = memoryStore();
   await connectSpotify(store);
