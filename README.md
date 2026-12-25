@@ -16,6 +16,10 @@ The host can name the current game at the top of the host view. Players see the 
 
 The host view hides who picked what: the songs are hidden, with a *Show songs* button that works once there are more than 3 and lists them alphabetically, apart from the players, and the Selections tab only shows who has submitted. *Show answers* is separate: it reveals who picked what, after a spoiler warning. Both are switched off again whenever the game moves to its next stage.
 
+### Listening
+
+Players can play each song on the quiz and results pages, in Spotify's or YouTube's own embedded player. Spotify may play only a short preview, for example to people who aren't signed in to it in that browser. Shortened links (`spotify.link`) can't be embedded and open in the app instead.
+
 ### Languages
 
 Player pages are in Hebrew, with a button to switch to English and back; each browser remembers its choice. The host view is in Hebrew only. Translations live in the `EN` table in `public/index.html`, including the server's messages to players, so update it when you change a Hebrew text.
