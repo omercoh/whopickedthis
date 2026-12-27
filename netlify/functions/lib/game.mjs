@@ -17,6 +17,7 @@ import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { fetchSongMeta } from './metadata.mjs';
 import { searchSpotifyTracks } from './spotify-search.mjs';
 import { SpotifyNotConfiguredError } from './spotify-errors.mjs';
+import { isShortLink, isSpotifyLink } from './spotify-links.mjs';
 import * as spotify from './spotify-playlist.mjs';
 import * as gameMailer from './email.mjs';
 
@@ -51,34 +52,30 @@ function cleanName(raw) {
   return name;
 }
 
-const hostIs = (host, domain) => host === domain || host.endsWith('.' + domain);
-
-export function parseSongUrl(raw) {
+// Turns what someone pasted into a Spotify song link. Only songs on Spotify are
+// accepted, because the game's playlist can't hold anything else. `current` is
+// the song they already have: saving it again unchanged is always fine, even if
+// it dates from when YouTube links were allowed.
+async function readSongUrl(raw, current, spotifyApi) {
   let u;
   try {
     u = new URL(String(raw ?? '').trim());
   } catch {
-    throw new HttpError(400, 'זה לא נראה כמו קישור. הדביקו את הקישור המלא מ-Spotify או YouTube.');
+    throw new HttpError(400, 'זה לא נראה כמו קישור. הדביקו את הקישור המלא מ-Spotify.');
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') {
     throw new HttpError(400, 'קישורים חייבים להתחיל ב-https://');
   }
-  const host = u.hostname.toLowerCase();
-  let platform;
-  if (['spotify.com', 'spotify.link', 'spoti.fi'].some((d) => hostIs(host, d))) platform = 'spotify';
-  else if (['youtube.com', 'youtu.be'].some((d) => hostIs(host, d))) platform = 'youtube';
-  else throw new HttpError(400, 'השתמשו בקישור מ-Spotify או YouTube.');
   u.protocol = 'https:';
   u.username = '';
   u.password = '';
-  return { url: u.href, platform };
-}
-
-// Only the host can leave a song link out entirely (a placeholder player who
-// hasn't picked a song yet); a blank link is otherwise still an error.
-function parseOptionalSongUrl(raw) {
-  if (!String(raw ?? '').trim()) return { url: null, platform: null };
-  return parseSongUrl(raw);
+  const trackId = isShortLink(u.href) ? await spotifyApi.resolveShortLink(u.href)
+    : isSpotifyLink(u.href) ? spotifyApi.extractTrackId(u.pathname) : null;
+  if (trackId) return { url: `https://open.spotify.com/track/${trackId}`, platform: 'spotify' };
+  if (current?.url === u.href) return { url: current.url, platform: current.platform };
+  throw new HttpError(400, isSpotifyLink(u.href)
+    ? 'הקישור הזה לא מוביל לשיר בספוטיפיי. חפשו את השיר לפי שם.'
+    : 'אפשר להוסיף רק שירים מספוטיפיי. חפשו את השיר לפי שם.');
 }
 
 // ---------- storage helpers ----------
@@ -159,18 +156,19 @@ async function ensureSpotifyAccessToken(store, spotifyApi) {
   return accessToken;
 }
 
-const spotifyTrackUris = (entries, spotifyApi) =>
-  entries
+// Older games may still hold short links, so those are followed here too.
+async function spotifyTrackUris(entries, spotifyApi) {
+  const ids = await Promise.all(entries
     .filter((e) => e.platform === 'spotify')
-    .map((e) => spotifyApi.extractTrackId(e.url))
-    .filter(Boolean)
-    .map((id) => `spotify:track:${id}`);
+    .map((e) => (isShortLink(e.url) ? spotifyApi.resolveShortLink(e.url) : spotifyApi.extractTrackId(e.url))));
+  return ids.filter(Boolean).map((id) => `spotify:track:${id}`);
+}
 
 // Makes an existing playlist match these songs. Throws if Spotify refuses.
 async function replacePlaylistSongs(store, record, songs, spotifyApi) {
   const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
   if (!accessToken) throw new Error('spotify is not connected');
-  const trackUris = spotifyTrackUris(songs, spotifyApi);
+  const trackUris = await spotifyTrackUris(songs, spotifyApi);
   await spotifyApi.replaceTracks(accessToken, record.id, trackUris);
   await store.setJSON(playlistKey(record.id), { ...record, trackCount: trackUris.length });
 }
@@ -194,7 +192,7 @@ async function syncGamePlaylist(store, playlistId, spotifyApi) {
 async function createGamePlaylist(store, songs, gameName, date, spotifyApi) {
   const auth = await getSpotifyAuth(store);
   if (!auth) return null;
-  const trackUris = spotifyTrackUris(songs, spotifyApi);
+  const trackUris = await spotifyTrackUris(songs, spotifyApi);
   if (!trackUris.length) return null;
 
   const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
@@ -352,7 +350,7 @@ async function adminRefreshGamePlaylist(store, body, spotifyApi) {
   if (!(await getSpotifyAuth(store))) {
     throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בלשונית ״פלייליסטים״ ונסו שוב.');
   }
-  if (!spotifyTrackUris(game.songs, spotifyApi).length) {
+  if (!(await spotifyTrackUris(game.songs, spotifyApi)).length) {
     throw new HttpError(400, 'אין במשחק הזה שירים מספוטיפיי, אז אי אפשר ליצור לו פלייליסט.');
   }
   const meta = await getMeta(store);
@@ -393,7 +391,7 @@ async function adminCurrentPlaylist(store, spotifyApi) {
     throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בלשונית ״פלייליסטים״ ונסו שוב.');
   }
   const entries = await loadEntries(store);
-  if (!spotifyTrackUris(entries, spotifyApi).length) {
+  if (!(await spotifyTrackUris(entries, spotifyApi)).length) {
     throw new HttpError(400, 'אין במשחק הזה שירים מספוטיפיי, אז אי אפשר ליצור לו פלייליסט.');
   }
   const record = meta.playlistId ? await store.get(playlistKey(meta.playlistId), { type: 'json' }) : null;
@@ -528,12 +526,12 @@ async function playerView(store, body, meta) {
 
 async function join(store, body, fetchMeta, spotifyApi) {
   const name = cleanName(body?.name);
-  const { url, platform } = parseSongUrl(body?.url);
   const meta = await getMeta(store);
   if (meta.status !== 'setup') throw new HttpError(409, 'איסוף השירים סגור. בקשו מהמנחה להוסיף אתכם.');
   const entries = await loadEntries(store);
   const existing = findEntry(entries, name);
   if (!existing && entries.length >= MAX_PLAYERS) throw new HttpError(409, 'המשחק הזה מלא.');
+  const { url, platform } = await readSongUrl(body?.url, existing, spotifyApi);
   const hadSongBefore = !!existing?.url;
   const info = existing?.url === url && hasMeta(existing) ? existing : await fetchMeta(url, platform);
   const savedName = existing?.name ?? name;
@@ -627,11 +625,10 @@ async function adminOverview(store) {
   };
 }
 
-async function adminSaveEntry(store, body, fetchMeta) {
+async function adminSaveEntry(store, body, fetchMeta, spotifyApi) {
   const meta = await getMeta(store);
   if (meta.status !== 'setup') throw new HttpError(409, 'אפשר לערוך שירים רק לפני תחילת החידון.');
   const name = cleanName(body?.name);
-  const { url, platform } = parseOptionalSongUrl(body?.url);
   const entries = await loadEntries(store);
   const old = body?.oldName ? findEntry(entries, body.oldName) : null;
   if (body?.oldName && !old) throw new HttpError(404, 'השחקן הזה כבר לא קיים.');
@@ -640,6 +637,10 @@ async function adminSaveEntry(store, body, fetchMeta) {
   if (!old && entries.length >= MAX_PLAYERS) throw new HttpError(409, 'המשחק הזה מלא.');
 
   const base = old;
+  // Only the host can leave the song out: a player who hasn't picked one yet.
+  const { url, platform } = String(body?.url ?? '').trim()
+    ? await readSongUrl(body.url, base, spotifyApi)
+    : { url: null, platform: null };
   const info = !url ? null : base?.url === url && hasMeta(base) ? base : await fetchMeta(url, platform);
   if (old && entryKey(old.name) !== entryKey(name)) await store.delete(entryKey(old.name));
   await store.setJSON(entryKey(name), {
@@ -660,9 +661,9 @@ async function adminSaveEntry(store, body, fetchMeta) {
 async function adminChangeSong(store, body, fetchMeta, spotifyApi) {
   const meta = await getMeta(store);
   if (meta.status !== 'live') throw new HttpError(409, 'אפשר להחליף שיר כך רק כשהחידון פעיל.');
-  const { url, platform } = parseSongUrl(body?.url);
   const entry = findEntry(await loadEntries(store), body?.name);
   if (!entry) throw new HttpError(404, 'השחקן הזה כבר לא קיים.');
+  const { url, platform } = await readSongUrl(body?.url, entry, spotifyApi);
   if (entry.url === url && hasMeta(entry)) return { ok: true, playlistUpdated: true };
 
   const info = await fetchMeta(url, platform);
@@ -866,7 +867,7 @@ export async function handle(
       case 'GET /admin/overview': return ok(await adminOverview(store));
       case 'POST /admin/game-name': return ok(await adminNameCurrentGame(store, body));
       case 'POST /admin/game-playlist': return ok(await adminCurrentPlaylist(store, spotifyApi));
-      case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta));
+      case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta, spotifyApi));
       case 'POST /admin/entry/song': return ok(await adminChangeSong(store, body, fetchMeta, spotifyApi));
       case 'POST /admin/entry/delete': return ok(await adminDeleteEntry(store, body));
       case 'POST /admin/status': return ok(await adminSetStatus(store, body, spotifyApi, mailer));

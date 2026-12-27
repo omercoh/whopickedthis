@@ -344,13 +344,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'הקלידו שם שיר או אמן…': 'Type a song or artist…',
     'לא נמצאו שירים. אפשר להדביק קישור ידנית.': 'No songs found. You can paste a link instead.',
     'החיפוש לא הצליח. אפשר להדביק קישור ידנית.': 'The search didn\'t work. You can paste a link instead.',
-    'או הדביקו קישור ישירות (Spotify או YouTube)': 'Or paste a link (Spotify or YouTube)',
+    'או הדביקו קישור לשיר מ-Spotify': 'Or paste a Spotify song link',
     'נרשמת, {0}': 'You\'re in, {0}',
     'היי {0}, נשאר רק להוסיף שיר': 'Hi {0}, just add your song',
     'היי {0}, הוסיפו את השיר שלכם': 'Hi {0}, add your song',
     'השיר שלך:': 'Your song:',
-    'המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.': 'The host already added you to the game. Pick a song the others might not guess is yours: search for it below, or paste a Spotify or YouTube link.',
-    'בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.': 'Pick a song the others might not guess is yours: search for it below, or paste a Spotify or YouTube link.',
+    'המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, וחפשו אותו לפי שם.': 'The host already added you to the game. Pick a song the others might not guess is yours, and search for it by name.',
+    'בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, וחפשו אותו לפי שם.': 'Pick a song the others might not guess is yours, and search for it by name.',
     'עדכון השיר שלי': 'Update my song',
     'שמירת השיר שלי': 'Save my song',
     'השיר נשמר': 'Song saved',
@@ -401,9 +401,10 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'בקשה לא תקינה.': 'That request wasn\'t valid.',
     'הזינו שם.': 'Enter a name.',
     'שם יכול להכיל עד 30 תווים.': 'A name can be up to 30 characters.',
-    'זה לא נראה כמו קישור. הדביקו את הקישור המלא מ-Spotify או YouTube.': 'That doesn\'t look like a link. Paste the full link from Spotify or YouTube.',
+    'זה לא נראה כמו קישור. הדביקו את הקישור המלא מ-Spotify.': 'That doesn\'t look like a link. Paste the full link from Spotify.',
     'קישורים חייבים להתחיל ב-https://': 'Links must start with https://',
-    'השתמשו בקישור מ-Spotify או YouTube.': 'Use a link from Spotify or YouTube.',
+    'אפשר להוסיף רק שירים מספוטיפיי. חפשו את השיר לפי שם.': 'Only songs on Spotify can be added. Search for the song by name.',
+    'הקישור הזה לא מוביל לשיר בספוטיפיי. חפשו את השיר לפי שם.': 'That link doesn\'t lead to a song on Spotify. Search for the song by name.',
     'לא מצאנו את השם הזה. בדקו את האיות או בקשו מהמנחה להוסיף אתכם.': 'We couldn\'t find that name. Check the spelling, or ask the host to add you.',
     'לא מצאנו את השם הזה.': 'We couldn\'t find that name.',
     'איסוף השירים סגור. בקשו מהמנחה להוסיף אתכם.': 'Song collection is closed. Ask the host to add you.',
@@ -433,6 +434,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : '#'; } catch { return '#'; } };
   const PLATFORM = { spotify: 'Spotify', youtube: 'YouTube' };
+  // New songs are always from Spotify, but older games can hold YouTube links.
   // The id that Spotify's or YouTube's embedded player needs, or null when the
   // link doesn't name a song (such as a shortened link).
   function embedId(s) {
@@ -873,8 +875,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const intro = hasSong
       ? `<p>${t('השיר שלך:')} ${songPrefill ? esc(songPrefill) : `<a dir="ltr" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">${esc(d.url)}</a>`}</p>`
       : d.registered
-        ? `<p class="muted">${t('המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.')}</p>`
-        : `<p class="muted">${t('בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, ואז הדביקו את הקישור מ-Spotify או YouTube.')}</p>`;
+        ? `<p class="muted">${t('המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, וחפשו אותו לפי שם.')}</p>`
+        : `<p class="muted">${t('בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, וחפשו אותו לפי שם.')}</p>`;
     setView(`
       ${topbar(d.name)}${gameLabelHtml(d)}
       <div class="stack">
@@ -883,7 +885,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         <form id="song-form" class="stack" autocomplete="off">
           ${songPickerHtml('url', 'song-search', songPrefill)}
           <details class="song-link-fallback" ${hasSong ? '' : 'open'}>
-            <summary>${t('או הדביקו קישור ישירות (Spotify או YouTube)')}</summary>
+            <summary>${t('או הדביקו קישור לשיר מ-Spotify')}</summary>
             <input id="url" type="url" inputmode="url" required placeholder="https://open.spotify.com/track/…" value="${hasSong ? esc(d.url) : ''}" autocapitalize="none" dir="ltr">
           </details>
           <button class="btn block" type="submit">${hasSong ? t('עדכון השיר שלי') : t('שמירת השיר שלי')}</button>
