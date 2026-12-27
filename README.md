@@ -18,7 +18,7 @@ The host view hides who picked what: the songs are hidden, with a *Show songs* b
 
 ### Listening
 
-The round button next to each song on the quiz and results pages plays it from about 40% in, in Spotify's or YouTube's own embedded player at the bottom of the screen. The song's title opens it in the app. Spotify may play only a short preview, for example to people who aren't signed in to it in that browser. Shortened links (`spotify.link`) can't be embedded and open in the app instead.
+The round button next to each song on the quiz and results pages plays it from about 40% in, in Spotify's or YouTube's own embedded player below the list. The song's title opens it in the app. Spotify may play only a short preview, for example to people who aren't signed in to it in that browser. Shortened links (`spotify.link`) can't be embedded and open in the app instead.
 
 ### Languages
 

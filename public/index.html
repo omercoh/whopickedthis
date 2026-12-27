@@ -45,7 +45,6 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { padding-bottom: var(--player-h, 0px); }
 body {
   margin: 0;
   background: var(--paper);
@@ -137,13 +136,8 @@ input:focus, select:focus { border-color: var(--cobalt); }
 .listen.playing::before { width: 4px; height: 14px; margin: 0; border: solid currentColor; border-width: 0 4px; }
 .listen.loading { animation: listen-wait 1s ease-in-out infinite alternate; }
 @keyframes listen-wait { to { opacity: .35; } }
-/* one line while the player is open, to leave room for the songs */
-.with-player .submitbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-block: 6px; }
-.with-player .submitbar .progress { display: none; }
-.with-player .submitbar .btn { width: auto; min-height: 44px; margin: 0; padding-block: 6px; }
-.with-player .submitbar .error { flex-basis: 100%; margin: 0; }
-#player { position: fixed; inset: auto 0 0; z-index: 3; background: var(--paper); border-top: 2px solid var(--ink); }
-#player .bar-inner { display: flex; align-items: center; gap: 6px; max-width: 640px; margin: 0 auto; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+#player { margin-bottom: 24px; }
+#player .bar-inner { display: flex; align-items: center; gap: 6px; max-width: 640px; margin: 0 auto; padding: 0 16px; }
 .player-frame { flex: 1; min-width: 0; height: 80px; border-radius: 12px; overflow: hidden; }
 .player-frame.youtube { height: 200px; }
 .player-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
@@ -179,7 +173,7 @@ input:focus, select:focus { border-color: var(--cobalt); }
 .song-link-fallback summary { cursor: pointer; color: var(--muted); font-size: .9rem; font-weight: 700; }
 .song-link-fallback input { margin-top: 8px; }
 
-.submitbar { position: sticky; bottom: var(--player-h, 0px); z-index: 2; background: var(--paper); border-top: 2px solid var(--ink); padding: 12px 16px 14px; margin: 0 -16px; }
+.submitbar { position: sticky; bottom: 0; z-index: 2; background: var(--paper); border-top: 2px solid var(--ink); padding: 12px 16px 14px; margin: 0 -16px; }
 .progress { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 12px; }
 .progress > span { display: block; height: 100%; background: var(--cobalt); width: 0; transition: width .2s ease; }
 
@@ -209,7 +203,7 @@ dialog { border: 2px solid var(--ink); border-radius: 20px; background: var(--ca
 dialog::backdrop { background: rgba(10, 10, 30, .55); }
 dialog h2 { font-size: 1.35rem; margin-bottom: 8px; }
 dialog .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
-#toast { position: fixed; left: 50%; bottom: calc(20px + var(--player-h, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 20; max-width: 90vw; }
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 20; max-width: 90vw; }
 
 /* host */
 .panel { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 18px; }
@@ -657,8 +651,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   });
 
   /* ---------- in-page player ---------- */
-  // Plays part of a song in Spotify's or YouTube's own player, in one bar at the
-  // bottom of the screen. One at a time, so songs never overlap.
+  // Plays part of a song in Spotify's or YouTube's own player, below the
+  // list of songs. One at a time, so songs never overlap.
   const START_AT = 0.4; // how far into the song to start
   const middleOf = (seconds) => (seconds > 60 ? Math.floor(seconds * START_AT) : 0); // short previews play as they are
 
@@ -742,15 +736,10 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     });
     $('.player-close', playerBar).setAttribute('aria-label', t('סגירת הנגן'));
   }
-  function showPlayer(platform) {
-    playerBar.hidden = !platform;
-    document.documentElement.classList.toggle('with-player', !!platform);
-    document.documentElement.style.setProperty('--player-h', platform ? `${playerBar.offsetHeight}px` : '0px');
-  }
   function stopPlayer() {
     nowPlaying = null;
     $('.player-frame', playerBar).replaceChildren();
-    showPlayer(null);
+    playerBar.hidden = true;
     syncPlayer();
   }
   $('.player-close', playerBar).addEventListener('click', stopPlayer);
@@ -767,17 +756,19 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const frameBox = $('.player-frame', playerBar);
     frameBox.className = `player-frame ${platform}`;
     frameBox.replaceChildren(slot); // removing the previous song's player stops it
-    showPlayer(platform);
+    playerBar.hidden = false;
     syncPlayer();
-    // A browser may refuse to start by itself; then the player's own button does it.
-    setTimeout(() => { if (mine.state === 'loading') setState('paused'); }, 6000);
+    // A browser may refuse to start by itself. Then the player's own button does
+    // it, so bring the player into view.
+    const needsTap = () => { setState('paused'); playerBar.scrollIntoView({ behavior: 'smooth', block: 'end' }); };
+    setTimeout(() => { if (isCurrent() && mine.state === 'loading') needsTap(); }, 6000);
     const onState = (playing) => setState(playing ? 'playing' : 'paused');
     try {
       mine.control = await (platform === 'spotify' ? openSpotify : openYoutube)(slot, id, onState, isCurrent);
     } catch {
       // The script was blocked: show the plain player instead.
       if (!isCurrent()) return;
-      setState('paused');
+      needsTap();
       const frame = document.createElement('iframe');
       frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
       frame.src = platform === 'spotify' ? `https://open.spotify.com/embed/track/${id}` : `https://www.youtube-nocookie.com/embed/${id}?playsinline=1`;
