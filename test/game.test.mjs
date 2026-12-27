@@ -25,6 +25,7 @@ function fakeSpotifyApi(overrides = {}) {
     renamePlaylist: async () => {},
     unfollowPlaylist: async () => {},
     extractTrackId: (url) => String(url ?? '').match(/\/track\/([a-zA-Z0-9]+)/)?.[1] ?? null,
+    resolveShortLink: async (url) => (url.endsWith('/dead') ? null : `from${new URL(url).pathname.slice(1)}`),
     ...overrides,
   };
 }
@@ -60,7 +61,7 @@ async function seededGame() {
   for (const name of ['Ana', 'Ben', 'Cy', 'Dee']) {
     assert.equal((await c.admin('POST', '/entry', { name })).status, 200);
   }
-  for (const [name, url] of [['Ana', SP('a')], ['Ben', YT('b')], ['Cy', SP('c')], ['Dee', YT('d')]]) {
+  for (const [name, url] of [['Ana', SP('a')], ['Ben', SP('b')], ['Cy', SP('c')], ['Dee', SP('d')]]) {
     assert.equal((await c.post('/join', { name, url })).status, 200);
   }
   return c;
@@ -70,7 +71,7 @@ async function seededGame() {
 // so the game stays in 'setup' for tests that need to exercise that phase.
 async function seededGameViaAdmin() {
   const c = client(memoryStore());
-  for (const [name, url] of [['Ana', SP('a')], ['Ben', YT('b')], ['Cy', SP('c')], ['Dee', YT('d')]]) {
+  for (const [name, url] of [['Ana', SP('a')], ['Ben', SP('b')], ['Cy', SP('c')], ['Dee', SP('d')]]) {
     assert.equal((await c.admin('POST', '/entry', { name, url })).status, 200);
   }
   return c;
@@ -99,7 +100,48 @@ test('join validates names and links', async () => {
   assert.equal((await c.post('/join', { name: 'Ana', url: 'https://example.com/song' })).status, 400);
   assert.equal((await c.post('/join', { name: 'Ana', url: 'https://evilspotify.com/track/1' })).status, 400);
   assert.equal((await c.post('/join', { name: 'Ana', url: 'nope' })).status, 400);
-  assert.equal((await c.post('/join', { name: 'Ana', url: 'https://youtu.be/abc' })).status, 200);
+  assert.equal((await c.post('/join', { name: 'Ana', url: SP('ok') })).status, 200);
+});
+
+// Games from before YouTube links were dropped can still hold them.
+async function oldYoutubeSong(store, name, url) {
+  const key = 'entries/' + encodeURIComponent(name.toLowerCase());
+  await store.setJSON(key, { ...(await store.get(key, { type: 'json' })), url, platform: 'youtube' });
+}
+
+test('only links to a song on Spotify are accepted, and are stored in one form', async () => {
+  const c = client(memoryStore(), stubMeta, stubSearch, fakeSpotifyApi());
+  const saved = async () => (await c.admin('GET', '/overview')).data.entries[0].url;
+  for (const url of [YT('b'), 'https://youtu.be/abc', 'https://open.spotify.com/album/x', 'https://open.spotify.com/playlist/x', 'https://spotify.link/dead']) {
+    assert.equal((await c.post('/join', { name: 'Ana', url })).status, 400, url);
+    assert.equal((await c.admin('POST', '/entry', { name: 'Ana', url })).status, 400, url);
+  }
+  for (const [url, id] of [['https://open.spotify.com/intl-he/track/abc?si=1', 'abc'], ['https://spotify.link/xyz', 'fromxyz'], ['https://spoti.fi/q', 'fromq']]) {
+    assert.equal((await c.post('/join', { name: 'Ana', url })).status, 200, url);
+    assert.equal(await saved(), SP(id));
+  }
+});
+
+test('a song saved from YouTube earlier survives an unrelated edit', async () => {
+  const store = memoryStore();
+  const c = client(store, stubMeta, stubSearch, fakeSpotifyApi());
+  await c.admin('POST', '/entry', { name: 'Ana', url: SP('a') });
+  await oldYoutubeSong(store, 'Ana', YT('old'));
+  assert.equal((await c.admin('POST', '/entry', { name: 'Anna', oldName: 'Ana', url: YT('old') })).status, 200);
+  assert.equal((await c.admin('GET', '/overview')).data.entries[0].url, YT('old'));
+  assert.equal((await c.admin('POST', '/entry', { name: 'Anna', oldName: 'Anna', url: YT('new') })).status, 400);
+});
+
+test('game playlist: short links saved earlier are followed to their song', async () => {
+  const store = memoryStore();
+  await connectSpotify(store);
+  let added;
+  const c = client(store, stubMeta, stubSearch, fakeSpotifyApi({ addTracks: async (_, id, uris) => { added = uris; } }));
+  for (const n of ['Ana', 'Ben', 'Cy']) await c.admin('POST', '/entry', { name: n, url: SP(n) });
+  const ana = await store.get('entries/ana', { type: 'json' });
+  await store.setJSON('entries/ana', { ...ana, url: 'https://spotify.link/old' });
+  await c.admin('POST', '/status', { status: 'live' });
+  assert.deepEqual([...added].sort(), ['spotify:track:Ben', 'spotify:track:Cy', 'spotify:track:fromold']);
 });
 
 test('song metadata is fetched on join and reused when the link is unchanged', async () => {
@@ -397,9 +439,10 @@ test('game playlist: created on start when connected, skipping YouTube songs', a
   const store = memoryStore();
   await connectSpotify(store);
   const c = client(store, stubMeta, stubSearch, spotifyApi);
-  for (const [name, url] of [['Ana', SP('a')], ['Ben', YT('b')], ['Cy', SP('c')]]) {
+  for (const [name, url] of [['Ana', SP('a')], ['Ben', SP('b')], ['Cy', SP('c')]]) {
     assert.equal((await c.admin('POST', '/entry', { name, url })).status, 200);
   }
+  await oldYoutubeSong(store, 'Ben', YT('b'));
   assert.equal((await c.admin('POST', '/status', { status: 'live' })).data.status, 'live');
 
   assert.equal(calls.createPlaylist.length, 1);
@@ -430,8 +473,9 @@ test('game playlist: skipped gracefully when not connected, all-YouTube, or Spot
   let store = memoryStore();
   await connectSpotify(store);
   c = client(store, stubMeta, stubSearch, fakeSpotifyApi());
-  for (const [name, url] of [['Ana', YT('a')], ['Ben', YT('b')], ['Cy', YT('c')]]) {
-    assert.equal((await c.admin('POST', '/entry', { name, url })).status, 200);
+  for (const name of ['Ana', 'Ben', 'Cy']) {
+    assert.equal((await c.admin('POST', '/entry', { name, url: SP(name) })).status, 200);
+    await oldYoutubeSong(store, name, YT(name));
   }
   assert.equal((await c.admin('POST', '/status', { status: 'live' })).data.status, 'live');
   assert.equal((await c.post('/login', { name: 'Ana' })).data.playlist, null);
@@ -585,9 +629,10 @@ test('admin playlist rename/delete still succeed locally even if the Spotify API
 
 async function liveGame({ store = memoryStore(), mailer, spotifyApi } = {}) {
   const c = client(store, stubMeta, stubSearch, spotifyApi, ORIGIN, mailer);
-  for (const [name, url] of [['Ana', SP('a')], ['Ben', YT('b')], ['נועה', SP('c')]]) {
+  for (const [name, url] of [['Ana', SP('a')], ['Ben', SP('b')], ['נועה', SP('c')]]) {
     assert.equal((await c.admin('POST', '/entry', { name, url })).status, 200);
   }
+  await oldYoutubeSong(store, 'Ben', YT('b'));
   await c.admin('POST', '/status', { status: 'live' });
   return c;
 }

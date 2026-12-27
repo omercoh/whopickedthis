@@ -1,11 +1,11 @@
 # Who picked this?
 
-A party quiz. Everyone picks one song (a Spotify or YouTube link). When the host starts the quiz, each player sees all the songs as a numbered tracklist and matches every song to the person who picked it. Scores and right/wrong answers appear only after the host ends the game.
+A party quiz. Everyone picks one song on Spotify. When the host starts the quiz, each player sees all the songs as a numbered tracklist and matches every song to the person who picked it. Scores and right/wrong answers appear only after the host ends the game.
 
 ## How it plays
 
 1. **Setup.** Players open the site, enter their name and paste a link to their song. Or the host adds everyone in the host view (Players and songs tab).
-2. **Live.** The host presses *Start quiz*. It also starts by itself when a player who was already on the list adds the last missing song; people who add themselves never trigger that. Each player enters their name, taps *Listen* on a track to open it in Spotify or YouTube, and picks who chose it. Their own song is skipped. Each person can be matched to one song only.
+2. **Live.** The host presses *Start quiz*. It also starts by itself when a player who was already on the list adds the last missing song; people who add themselves never trigger that. Each player enters their name, plays part of each song, and picks who chose it. Their own song is skipped. Each person can be matched to one song only.
 3. **Finished.** The host presses *End game and show results*. Each player enters their name again and sees only their own score and which answers were right or wrong. The host's Selections tab shows everyone's answers and scores once the game ends, or earlier with *Show answers*.
 
 ### Naming the game
@@ -18,7 +18,9 @@ The host view hides who picked what: the songs are hidden, with a *Show songs* b
 
 ### Listening
 
-The round button next to each song on the quiz and results pages plays it from about 40% in, in Spotify's or YouTube's own embedded player below the list. The song's title opens it in the app. Spotify may play only a short preview, for example to people who aren't signed in to it in that browser. Shortened links (`spotify.link`) can't be embedded and open in the app instead.
+The round button next to each song on the quiz and results pages plays it from about 40% in, in Spotify's own embedded player below the list. The song's title opens it in the app. Spotify may play only a short preview, for example to people who aren't signed in to it in that browser.
+
+Only songs on Spotify can be added, so that every song can go into the game's playlist. Players search by name or paste a song link; short `spotify.link` links are followed to the song. Songs from older games that were added from YouTube still play, but aren't in the playlist.
 
 ### Languages
 

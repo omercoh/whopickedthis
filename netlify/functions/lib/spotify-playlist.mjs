@@ -123,9 +123,4 @@ export async function unfollowPlaylist(accessToken, playlistId) {
   await spotifyApi(accessToken, `/me/library?uris=${encodeURIComponent(`spotify:playlist:${playlistId}`)}`, { method: 'DELETE' });
 }
 
-// Matches a track ID out of any open.spotify.com track URL, including
-// localized paths like /intl-en/track/<id>.
-export function extractTrackId(url) {
-  const m = String(url ?? '').match(/\/track\/([a-zA-Z0-9]+)/);
-  return m ? m[1] : null;
-}
+export { extractTrackId, resolveShortLink } from './spotify-links.mjs';

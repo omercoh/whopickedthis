@@ -72,30 +72,9 @@ async function fetchSpotifyMeta(url) {
   return { title, artist: spotifyArtistFromDescription(tags?.['og:description']), image };
 }
 
-function splitYoutubeTitle(rawTitle, authorName) {
-  const title = String(rawTitle ?? '').trim();
-  const dash = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
-  if (dash) return { artist: dash[1].trim(), title: dash[2].trim() };
-  const author = String(authorName ?? '')
-    .replace(/\s*-\s*topic$/i, '')
-    .replace(/vevo$/i, '')
-    .trim();
-  return { artist: author || null, title };
-}
-
-async function fetchYoutubeMeta(url) {
-  const api = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
-  const res = await fetchWithTimeout(api, { headers: { 'user-agent': UA } });
-  if (!res.ok) { console.warn('youtube oembed failed', res.status, url); return null; }
-  const data = await res.json();
-  if (!data?.title) return null;
-  return { ...splitYoutubeTitle(data.title, data.author_name), image: data.thumbnail_url || null };
-}
-
 export async function fetchSongMeta(url, platform) {
   try {
     if (platform === 'spotify') return await fetchSpotifyMeta(url);
-    if (platform === 'youtube') return await fetchYoutubeMeta(url);
   } catch (err) {
     console.warn('song metadata lookup failed', platform, url, err?.message || err);
   }
