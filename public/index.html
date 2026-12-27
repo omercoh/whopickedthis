@@ -128,20 +128,26 @@ input:focus, select:focus { border-color: var(--cobalt); }
 .track.mine { background: color-mix(in srgb, var(--sun) 30%, transparent); margin-inline: -10px; padding-inline: 10px; border-radius: 12px; }
 .track.mine .n { color: var(--ink); }
 .listen {
-  display: inline-flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none;
-  border: 2px solid var(--ink); border-radius: 999px; padding: 6px 16px 6px 12px; min-height: 40px;
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-inline-start: auto; padding: 0;
+  color: var(--ink); background: none; border: 2px solid var(--ink); border-radius: 50%; cursor: pointer; text-decoration: none;
 }
-.listen::before { content: ''; border-left: 11px solid currentColor; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
-.listen[aria-expanded=true]::before { width: 11px; height: 11px; border: 0; background: currentColor; }
-.listen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-button.listen { font-family: inherit; font-size: inherit; color: inherit; background: none; cursor: pointer; }
-.player { display: block; width: 100%; height: 152px; border: 0; border-radius: 12px; }
-.player.youtube { height: auto; aspect-ratio: 16 / 9; }
-.listen:hover { background: var(--ink); color: var(--paper); }
+.listen:hover, .listen.playing { background: var(--ink); color: var(--paper); }
+.listen::before { content: ''; margin-left: 3px; border-left: 13px solid currentColor; border-top: 8px solid transparent; border-bottom: 8px solid transparent; }
+.listen.playing::before { width: 4px; height: 14px; margin: 0; border: solid currentColor; border-width: 0 4px; }
+.listen.loading { animation: listen-wait 1s ease-in-out infinite alternate; }
+@keyframes listen-wait { to { opacity: .35; } }
+#player { margin-bottom: 24px; }
+#player .bar-inner { display: flex; align-items: center; gap: 6px; max-width: 640px; margin: 0 auto; padding: 0 16px; }
+.player-frame { flex: 1; min-width: 0; height: 80px; border-radius: 12px; overflow: hidden; }
+.player-frame.youtube { height: 200px; }
+.player-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.player-close { flex: none; width: 36px; height: 44px; padding: 0; font-size: 1.1rem; color: var(--muted); background: none; border: 0; cursor: pointer; }
 .track .body > * + *, .res > div > * + * { margin-top: 10px; }
 .mine-note { font-weight: 700; }
 .song-title-row { display: flex; align-items: center; gap: 10px; }
-.song-title { font: 800 1.05rem/1.3 var(--display); }
+.song-link { color: inherit; text-decoration: none; }
+.song-link:hover { text-decoration: underline; }
+.song-title { min-width: 0; overflow-wrap: anywhere; font: 800 1.05rem/1.3 var(--display); }
 .thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; border: 1px solid var(--line); background: var(--card); }
 .playlist-link {
   display: inline-flex; align-items: center; font-weight: 700; text-decoration: none; color: var(--cobalt);
@@ -301,6 +307,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 </head>
 <body>
 <main id="app" class="wrap" aria-live="polite"></main>
+<div id="player" hidden><div class="bar-inner"><div class="player-frame"></div><button class="player-close" type="button">✕</button></div></div>
 <div id="toast" role="status" hidden></div>
 
 <script>
@@ -354,13 +361,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'שיר מס׳ {0}': 'Song {0}',
     'פלייליסט המשחק בספוטיפיי: {0}': 'Game playlist on Spotify: {0}',
     'האזנה ב-{0}': 'Listen on {0}',
-    'האזנה': 'Listen',
+    'האזנה: {0}': 'Listen: {0}',
     'סגירת הנגן': 'Close player',
     'פתיחה ב-{0}': 'Open in {0}',
     'רשת': 'the web',
     'התאמת השירים': 'Match the songs',
     'התאימו כל שיר': 'Match every song',
-    'הקישו האזנה כדי לשמוע כל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.': 'Tap Listen to hear a song, then choose who picked it. Each person goes with only one song, and yours is already marked.',
+    'הקישו ▶ כדי לשמוע קטע מכל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.': 'Tap ▶ to hear part of a song, then choose who picked it. Each person goes with only one song, and yours is already marked.',
     'בחרת בשיר הזה. דלגו עליו.': 'You picked this one. Skip it.',
     'מי בחר את {0}?': 'Who picked {0}?',
     'בחרו אדם': 'Choose a person',
@@ -426,28 +433,27 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : '#'; } catch { return '#'; } };
   const PLATFORM = { spotify: 'Spotify', youtube: 'YouTube' };
-  // The song's page in Spotify's or YouTube's own embedded player, or null when
-  // the link doesn't name a song (such as a shortened link).
-  function embedUrl(s) {
+  // The id that Spotify's or YouTube's embedded player needs, or null when the
+  // link doesn't name a song (such as a shortened link).
+  function embedId(s) {
     let u;
     try { u = new URL(s.url); } catch { return null; }
-    if (s.platform === 'spotify') {
-      const id = u.pathname.match(/\/track\/([A-Za-z0-9]+)/)?.[1];
-      return id ? `https://open.spotify.com/embed/track/${id}` : null;
-    }
-    if (s.platform === 'youtube') {
-      const id = u.hostname.endsWith('youtu.be') ? u.pathname.slice(1) : u.searchParams.get('v') || u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1];
-      return /^[\w-]+$/.test(id || '') ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1` : null;
-    }
-    return null;
+    const id = s.platform === 'spotify' ? u.pathname.match(/\/track\/([^/]+)/)?.[1]
+      : s.platform === 'youtube' ? (u.hostname.endsWith('youtu.be') ? u.pathname.slice(1) : u.searchParams.get('v') || u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1])
+      : null;
+    return /^[\w-]+$/.test(id || '') ? id : null;
   }
-  // A button that plays the song on this page, next to the link that opens it in its app.
-  function listenHtml(s) {
+  // The song's title, which opens it in its app, and a round button that plays
+  // part of it on this page.
+  function listenRowHtml(s) {
     const site = PLATFORM[s.platform] || t('רשת');
-    const link = (cls, text) => `<a class="${cls}" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-    const embed = embedUrl(s);
-    if (!embed) return link('listen', t('האזנה ב-{0}', site));
-    return `<div class="listen-row"><button class="listen" type="button" aria-expanded="false" data-embed="${esc(embed)}" data-platform="${esc(s.platform)}" data-title="${esc(songLabel(s))}">${t('האזנה')}</button>${link('small muted', t('פתיחה ב-{0}', site))}</div>`;
+    const link = `href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer"`;
+    const id = embedId(s);
+    const thumb = s.image ? `<img class="thumb" src="${esc(safeUrl(s.image))}" alt="" loading="lazy" onerror="this.remove()">` : '';
+    const button = id
+      ? `<button class="listen" type="button" data-play="${esc(id)}" data-platform="${esc(s.platform)}" aria-label="${esc(t('האזנה: {0}', songLabel(s)))}"></button>`
+      : `<a class="listen" ${link} aria-label="${esc(t('האזנה ב-{0}', site))}"></a>`;
+    return `<div class="song-title-row">${thumb}<p class="song-title"><a class="song-link" ${link} title="${esc(t('פתיחה ב-{0}', site))}">${esc(songLabel(s))}</a></p>${button}</div>`;
   }
   const songLabel = (s) => (s.artist && s.title ? `${s.artist} - ${s.title}` : s.title || t('שיר מס׳ {0}', s.n));
   const songTitleHtml = (s) => {
@@ -582,6 +588,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     app.onchange = null;
     app.oninput = null;
     app.innerHTML = html;
+    syncPlayer();
     document.title = title;
     window.scrollTo(0, 0);
   }
@@ -644,22 +651,129 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   });
 
   /* ---------- in-page player ---------- */
-  // Loads a player only when asked, and one at a time so songs never overlap.
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-embed]');
+  // Plays part of a song in Spotify's or YouTube's own player, below the
+  // list of songs. One at a time, so songs never overlap.
+  const START_AT = 0.4; // how far into the song to start
+  const middleOf = (seconds) => (seconds > 60 ? Math.floor(seconds * START_AT) : 0); // short previews play as they are
+
+  const scripts = {};
+  // Loads a player's script once. Each one announces itself through a global callback.
+  function playerScript(src, callback) {
+    scripts[src] ??= new Promise((resolve, reject) => {
+      window[callback] = resolve;
+      const el = document.createElement('script');
+      el.src = src;
+      el.onerror = () => { delete scripts[src]; el.remove(); reject(new Error('player blocked')); };
+      document.head.append(el);
+    });
+    return scripts[src];
+  }
+  const spotifyScript = () => playerScript('https://open.spotify.com/embed/iframe-api/v1', 'onSpotifyIframeApiReady');
+  const youtubeScript = () => playerScript('https://www.youtube.com/iframe_api', 'onYouTubeIframeAPIReady').then(() => window.YT);
+
+  // Both return { toggle } and report every change through onState(isPlaying).
+  async function openSpotify(slot, id, onState, isCurrent) {
+    const api = await spotifyScript();
+    if (!isCurrent()) return null;
+    return new Promise((resolve) => {
+      api.createController(slot, { uri: `spotify:track:${id}`, width: '100%', height: 80 }, (c) => {
+        let moved = false;
+        c.addListener('ready', () => { if (isCurrent()) c.play(); });
+        c.addListener('playback_update', ({ data }) => {
+          if (!isCurrent()) return;
+          if (!moved && !data.isPaused && data.duration > 0) {
+            moved = true;
+            const at = middleOf(data.duration / 1000);
+            if (at) c.seek(at);
+          }
+          onState(!data.isPaused);
+        });
+        resolve({ toggle: () => c.togglePlay() });
+      });
+    });
+  }
+  async function openYoutube(slot, id, onState, isCurrent) {
+    const YT = await youtubeScript();
+    if (!isCurrent()) return null;
+    let moved = false;
+    let playing = false;
+    const player = new YT.Player(slot, {
+      host: 'https://www.youtube-nocookie.com',
+      videoId: id,
+      width: '100%',
+      height: '100%',
+      playerVars: { playsinline: 1, autoplay: 1 },
+      events: {
+        onReady: () => { if (isCurrent()) player.playVideo(); },
+        onStateChange: ({ data }) => {
+          if (!isCurrent()) return;
+          if (data === YT.PlayerState.PLAYING && !moved) {
+            moved = true;
+            const at = middleOf(player.getDuration());
+            if (at) player.seekTo(at, true);
+          }
+          if (data === YT.PlayerState.BUFFERING) return;
+          playing = data === YT.PlayerState.PLAYING;
+          onState(playing);
+        },
+      },
+    });
+    return { toggle: () => (playing ? player.pauseVideo() : player.playVideo()) };
+  }
+
+  const playerBar = $('#player');
+  let nowPlaying = null; // { id, control, state: 'loading' | 'playing' | 'paused' }
+
+  // Marks the playing song's button. A redrawn page keeps the music going; a
+  // page without songs closes the player.
+  function syncPlayer() {
+    const buttons = $$('[data-play]', app);
+    if (nowPlaying && !buttons.length) stopPlayer();
+    buttons.forEach((btn) => {
+      const state = btn.dataset.play === nowPlaying?.id ? nowPlaying.state : '';
+      btn.classList.toggle('playing', state === 'playing');
+      btn.classList.toggle('loading', state === 'loading');
+    });
+    $('.player-close', playerBar).setAttribute('aria-label', t('סגירת הנגן'));
+  }
+  function stopPlayer() {
+    nowPlaying = null;
+    $('.player-frame', playerBar).replaceChildren();
+    playerBar.hidden = true;
+    syncPlayer();
+  }
+  $('.player-close', playerBar).addEventListener('click', stopPlayer);
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-play]');
     if (!btn) return;
-    const wasOpen = btn.getAttribute('aria-expanded') === 'true';
-    $$('.player', app).forEach((el) => el.remove());
-    $$('[data-embed]', app).forEach((el) => { el.setAttribute('aria-expanded', 'false'); el.textContent = t('האזנה'); });
-    if (wasOpen) return;
-    const frame = document.createElement('iframe');
-    frame.className = `player ${btn.dataset.platform}`;
-    frame.title = btn.dataset.title;
-    frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-    frame.src = btn.dataset.embed;
-    btn.closest('.listen-row').after(frame);
-    btn.setAttribute('aria-expanded', 'true');
-    btn.textContent = t('סגירת הנגן');
+    const { play: id, platform } = btn.dataset;
+    if (nowPlaying?.id === id) { nowPlaying.control?.toggle(); return; }
+    const mine = nowPlaying = { id, control: null, state: 'loading' };
+    const isCurrent = () => nowPlaying === mine;
+    const setState = (state) => { if (isCurrent()) { mine.state = state; syncPlayer(); } };
+    const slot = document.createElement('div');
+    const frameBox = $('.player-frame', playerBar);
+    frameBox.className = `player-frame ${platform}`;
+    frameBox.replaceChildren(slot); // removing the previous song's player stops it
+    playerBar.hidden = false;
+    syncPlayer();
+    // A browser may refuse to start by itself. Then the player's own button does
+    // it, so bring the player into view.
+    const needsTap = () => { setState('paused'); playerBar.scrollIntoView({ behavior: 'smooth', block: 'end' }); };
+    setTimeout(() => { if (isCurrent() && mine.state === 'loading') needsTap(); }, 6000);
+    const onState = (playing) => setState(playing ? 'playing' : 'paused');
+    try {
+      mine.control = await (platform === 'spotify' ? openSpotify : openYoutube)(slot, id, onState, isCurrent);
+    } catch {
+      // The script was blocked: show the plain player instead.
+      if (!isCurrent()) return;
+      needsTap();
+      const frame = document.createElement('iframe');
+      frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+      frame.src = platform === 'spotify' ? `https://open.spotify.com/embed/track/${id}` : `https://www.youtube-nocookie.com/embed/${id}?playsinline=1`;
+      slot.replaceWith(frame);
+    }
   });
 
   /* ---------- routing ---------- */
@@ -818,12 +932,11 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const rows = d.songs.map((s) => {
       const mine = s.id === d.mySongId;
       const label = songLabel(s);
-      const listen = listenHtml(s);
       if (mine) {
-        return `<li class="track mine"><span class="n">${s.n}</span><div class="body">${songTitleHtml(s)}${listen}<p class="mine-note">${t('בחרת בשיר הזה. דלגו עליו.')}</p></div></li>`;
+        return `<li class="track mine"><span class="n">${s.n}</span><div class="body">${listenRowHtml(s)}<p class="mine-note">${t('בחרת בשיר הזה. דלגו עליו.')}</p></div></li>`;
       }
       const opts = d.players.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
-      return `<li class="track" data-id="${esc(s.id)}"><span class="n">${s.n}</span><div class="body">${songTitleHtml(s)}${listen}
+      return `<li class="track" data-id="${esc(s.id)}"><span class="n">${s.n}</span><div class="body">${listenRowHtml(s)}
         <div><label for="sel-${esc(s.id)}" class="small">${t('מי בחר את {0}?', esc(label))}</label>
         <select id="sel-${esc(s.id)}" data-song="${esc(s.id)}"><option value="">${t('בחרו אדם')}</option>${opts}</select></div></div></li>`;
     }).join('');
@@ -832,7 +945,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       ${topbar(d.name)}${gameLabelHtml(d)}
       ${playlistLinkHtml(d.playlist)}
       <h2>${t('התאימו כל שיר')}</h2>
-      <p class="muted" style="margin-top:8px">${t('הקישו האזנה כדי לשמוע כל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.')}</p>
+      <p class="muted" style="margin-top:8px">${t('הקישו ▶ כדי לשמוע קטע מכל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.')}</p>
       <ol class="tracklist">${rows}</ol>
       <div class="submitbar">
         <div class="small">${t('{0} מתוך {1} הותאמו', '<strong id="count">0</strong>', needed)}</div>
@@ -939,12 +1052,11 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       : d.score >= d.total / 2 ? t('אוזן מוצקה לטעם של החברים שלכם.')
       : t('יש עוד מקום להכיר את החברים שלכם טוב יותר.');
     const rows = d.review.map((r) => {
-      const listen = listenHtml(r);
       let cls, verdict;
       if (r.own) { cls = 'own'; verdict = t('<strong>שלכם.</strong> בחרתם בשיר הזה.'); }
       else if (r.correct) { cls = 'good'; verdict = t('<strong>נכון.</strong> {0} בחר/ה בו.', esc(r.answer)); }
       else { cls = 'bad'; verdict = t('<strong>לא בדיוק.</strong> אמרתם {0}. זה היה {1}.', esc(r.guess), esc(r.answer)); }
-      return `<li class="res ${cls}"><span class="n">${r.n}</span><div>${songTitleHtml(r)}${listen}<p class="verdict">${verdict}</p></div></li>`;
+      return `<li class="res ${cls}"><span class="n">${r.n}</span><div>${listenRowHtml(r)}<p class="verdict">${verdict}</p></div></li>`;
     }).join('');
     setView(`
       ${topbar(d.name)}${gameLabelHtml(d)}
