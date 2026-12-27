@@ -45,6 +45,7 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+body { padding-bottom: var(--player-h, 0px); }
 body {
   margin: 0;
   background: var(--paper);
@@ -136,9 +137,17 @@ input:focus, select:focus { border-color: var(--cobalt); }
 .listen.playing::before { width: 4px; height: 14px; margin: 0; border: solid currentColor; border-width: 0 4px; }
 .listen.loading { animation: listen-wait 1s ease-in-out infinite alternate; }
 @keyframes listen-wait { to { opacity: .35; } }
-.player { grid-column: 1 / -1; height: 80px; margin-top: 2px; border-radius: 12px; overflow: hidden; }
-.player.youtube { width: 100%; max-width: 356px; height: 200px; }
-.player iframe { display: block; width: 100%; height: 100%; border: 0; }
+/* one line while the player is open, to leave room for the songs */
+.with-player .submitbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-block: 6px; }
+.with-player .submitbar .progress { display: none; }
+.with-player .submitbar .btn { width: auto; min-height: 44px; margin: 0; padding-block: 6px; }
+.with-player .submitbar .error { flex-basis: 100%; margin: 0; }
+#player { position: fixed; inset: auto 0 0; z-index: 3; background: var(--paper); border-top: 2px solid var(--ink); }
+#player .bar-inner { display: flex; align-items: center; gap: 6px; max-width: 640px; margin: 0 auto; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+.player-frame { flex: 1; min-width: 0; height: 80px; border-radius: 12px; overflow: hidden; }
+.player-frame.youtube { height: 200px; }
+.player-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.player-close { flex: none; width: 36px; height: 44px; padding: 0; font-size: 1.1rem; color: var(--muted); background: none; border: 0; cursor: pointer; }
 .track .body > * + *, .res > div > * + * { margin-top: 10px; }
 .mine-note { font-weight: 700; }
 .song-title-row { display: flex; align-items: center; gap: 10px; }
@@ -170,7 +179,7 @@ input:focus, select:focus { border-color: var(--cobalt); }
 .song-link-fallback summary { cursor: pointer; color: var(--muted); font-size: .9rem; font-weight: 700; }
 .song-link-fallback input { margin-top: 8px; }
 
-.submitbar { position: sticky; bottom: 0; z-index: 2; background: var(--paper); border-top: 2px solid var(--ink); padding: 12px 16px 14px; margin: 0 -16px; }
+.submitbar { position: sticky; bottom: var(--player-h, 0px); z-index: 2; background: var(--paper); border-top: 2px solid var(--ink); padding: 12px 16px 14px; margin: 0 -16px; }
 .progress { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 12px; }
 .progress > span { display: block; height: 100%; background: var(--cobalt); width: 0; transition: width .2s ease; }
 
@@ -200,7 +209,7 @@ dialog { border: 2px solid var(--ink); border-radius: 20px; background: var(--ca
 dialog::backdrop { background: rgba(10, 10, 30, .55); }
 dialog h2 { font-size: 1.35rem; margin-bottom: 8px; }
 dialog .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
-#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 20; max-width: 90vw; }
+#toast { position: fixed; left: 50%; bottom: calc(20px + var(--player-h, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 20; max-width: 90vw; }
 
 /* host */
 .panel { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 18px; }
@@ -304,6 +313,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 </head>
 <body>
 <main id="app" class="wrap" aria-live="polite"></main>
+<div id="player" hidden><div class="bar-inner"><div class="player-frame"></div><button class="player-close" type="button">✕</button></div></div>
 <div id="toast" role="status" hidden></div>
 
 <script>
@@ -358,6 +368,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'פלייליסט המשחק בספוטיפיי: {0}': 'Game playlist on Spotify: {0}',
     'האזנה ב-{0}': 'Listen on {0}',
     'האזנה: {0}': 'Listen: {0}',
+    'סגירת הנגן': 'Close player',
     'פתיחה ב-{0}': 'Open in {0}',
     'רשת': 'the web',
     'התאמת השירים': 'Match the songs',
@@ -583,6 +594,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     app.onchange = null;
     app.oninput = null;
     app.innerHTML = html;
+    syncPlayer();
     document.title = title;
     window.scrollTo(0, 0);
   }
@@ -645,8 +657,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   });
 
   /* ---------- in-page player ---------- */
-  // Plays part of a song in Spotify's or YouTube's own player, which stays
-  // visible under the song. One at a time, so songs never overlap.
+  // Plays part of a song in Spotify's or YouTube's own player, in one bar at the
+  // bottom of the screen. One at a time, so songs never overlap.
   const START_AT = 0.4; // how far into the song to start
   const middleOf = (seconds) => (seconds > 60 ? Math.floor(seconds * START_AT) : 0); // short previews play as they are
 
@@ -715,36 +727,57 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     return { toggle: () => (playing ? player.pauseVideo() : player.playVideo()) };
   }
 
-  let nowPlaying = null; // { btn, box, control }
-  function stopPlayer() {
-    if (!nowPlaying) return;
-    nowPlaying.btn.classList.remove('playing', 'loading');
-    nowPlaying.box.remove();
-    nowPlaying = null;
+  const playerBar = $('#player');
+  let nowPlaying = null; // { id, control, state: 'loading' | 'playing' | 'paused' }
+
+  // Marks the playing song's button. A redrawn page keeps the music going; a
+  // page without songs closes the player.
+  function syncPlayer() {
+    const buttons = $$('[data-play]', app);
+    if (nowPlaying && !buttons.length) stopPlayer();
+    buttons.forEach((btn) => {
+      const state = btn.dataset.play === nowPlaying?.id ? nowPlaying.state : '';
+      btn.classList.toggle('playing', state === 'playing');
+      btn.classList.toggle('loading', state === 'loading');
+    });
+    $('.player-close', playerBar).setAttribute('aria-label', t('סגירת הנגן'));
   }
+  function showPlayer(platform) {
+    playerBar.hidden = !platform;
+    document.documentElement.classList.toggle('with-player', !!platform);
+    document.documentElement.style.setProperty('--player-h', platform ? `${playerBar.offsetHeight}px` : '0px');
+  }
+  function stopPlayer() {
+    nowPlaying = null;
+    $('.player-frame', playerBar).replaceChildren();
+    showPlayer(null);
+    syncPlayer();
+  }
+  $('.player-close', playerBar).addEventListener('click', stopPlayer);
+
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-play]');
     if (!btn) return;
-    if (nowPlaying?.btn === btn) { nowPlaying.control?.toggle(); return; }
-    stopPlayer();
     const { play: id, platform } = btn.dataset;
-    const box = document.createElement('div');
-    box.className = `player ${platform}`;
+    if (nowPlaying?.id === id) { nowPlaying.control?.toggle(); return; }
+    const mine = nowPlaying = { id, control: null, state: 'loading' };
+    const isCurrent = () => nowPlaying === mine;
+    const setState = (state) => { if (isCurrent()) { mine.state = state; syncPlayer(); } };
     const slot = document.createElement('div');
-    box.append(slot);
-    btn.closest('.track, .res').append(box);
-    const mine = nowPlaying = { btn, box, control: null };
-    const isCurrent = () => nowPlaying === mine && btn.isConnected;
-    btn.classList.add('loading');
+    const frameBox = $('.player-frame', playerBar);
+    frameBox.className = `player-frame ${platform}`;
+    frameBox.replaceChildren(slot); // removing the previous song's player stops it
+    showPlayer(platform);
+    syncPlayer();
     // A browser may refuse to start by itself; then the player's own button does it.
-    setTimeout(() => btn.classList.remove('loading'), 6000);
-    const onState = (playing) => { btn.classList.remove('loading'); btn.classList.toggle('playing', playing); };
+    setTimeout(() => { if (mine.state === 'loading') setState('paused'); }, 6000);
+    const onState = (playing) => setState(playing ? 'playing' : 'paused');
     try {
       mine.control = await (platform === 'spotify' ? openSpotify : openYoutube)(slot, id, onState, isCurrent);
     } catch {
       // The script was blocked: show the plain player instead.
       if (!isCurrent()) return;
-      btn.classList.remove('loading');
+      setState('paused');
       const frame = document.createElement('iframe');
       frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
       frame.src = platform === 'spotify' ? `https://open.spotify.com/embed/track/${id}` : `https://www.youtube-nocookie.com/embed/${id}?playsinline=1`;
