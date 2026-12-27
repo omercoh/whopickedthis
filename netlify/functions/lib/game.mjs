@@ -10,6 +10,7 @@
 //   playlists/<id>      -> { id, url, name, createdAt, trackCount }  (history of every game's playlist)
 //   games/<id>          -> { id, name?, endedAt, playlistId, songs: [{ n, name, url, platform, title, artist, image }], emailedAt }
 //                          (archive of finished games; no guesses or scores)
+//   settings            -> { defaultLang: 'he' | 'en' }  (kept when a game is reset)
 //   spotify-auth        -> { refreshToken, userId, displayName, connectedAt }  (one connected account)
 //   spotify-oauth-state -> { state, createdAt }  (single-use CSRF token for the connect flow)
 
@@ -335,6 +336,18 @@ async function adminRenameGame(store, body) {
   return { ok: true };
 }
 
+// The site's language for people who haven't picked one themselves.
+async function getDefaultLang(store) {
+  return (await store.get('settings', { type: 'json' }))?.defaultLang ?? 'he';
+}
+
+async function adminSetDefaultLang(store, body) {
+  const lang = body?.lang;
+  if (lang !== 'he' && lang !== 'en') throw new HttpError(400, 'בחרו עברית או אנגלית.');
+  await store.setJSON('settings', { ...(await store.get('settings', { type: 'json' })), defaultLang: lang });
+  return { ok: true };
+}
+
 async function adminNameCurrentGame(store, body) {
   const name = cleanGameName(body?.name);
   const meta = await getMeta(store);
@@ -616,6 +629,7 @@ async function adminOverview(store) {
     status: meta.status,
     gameName: meta.gameName ?? null,
     playlist: await currentPlaylistInfo(store, meta),
+    defaultLang: await getDefaultLang(store),
     minPlayers: MIN_PLAYERS,
     entries: entries.map((e) => ({ ...publicSong(e), name: e.name })),
     submissions: rows.map((r) => {
@@ -856,7 +870,7 @@ export async function handle(
       case 'GET /status': {
         const meta = await getMeta(store);
         const { blobs } = await store.list({ prefix: 'entries/' });
-        return ok({ status: meta.status, count: blobs.length });
+        return ok({ status: meta.status, count: blobs.length, defaultLang: await getDefaultLang(store) });
       }
       case 'GET /search-songs': return ok(await searchSongs(query?.q, searchTracks));
       case 'POST /login': return ok(await login(store, body));
@@ -866,6 +880,7 @@ export async function handle(
       case 'GET /spotify/callback': return redirect(await spotifyCallback(store, query, origin, spotifyApi));
       case 'GET /admin/overview': return ok(await adminOverview(store));
       case 'POST /admin/game-name': return ok(await adminNameCurrentGame(store, body));
+      case 'POST /admin/default-language': return ok(await adminSetDefaultLang(store, body));
       case 'POST /admin/game-playlist': return ok(await adminCurrentPlaylist(store, spotifyApi));
       case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta, spotifyApi));
       case 'POST /admin/entry/song': return ok(await adminChangeSong(store, body, fetchMeta, spotifyApi));

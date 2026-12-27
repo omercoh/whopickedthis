@@ -16,9 +16,26 @@ test('every translated text on the page has an English version', () => {
 });
 
 test('translated server messages still match what the server sends', async () => {
-  const server = (await read('netlify/functions/lib/game.mjs') + await read('netlify/functions/api.mjs')).replace('${MAX_NAME}', '30');
+  const server = (await read('netlify/functions/lib/game.mjs') + await read('netlify/functions/api.mjs'))
+    .replace('${MAX_NAME}', '30').replace('${MAX_GAME_NAME}', '60').replace('${MIN_PLAYERS}', '3').replace('${code}', '');
   const section = table.slice(table.indexOf('server:start'), table.indexOf('server:end'));
   const keys = [...section.matchAll(/^\s+'([^']+)':/gm)].map((m) => m[1]);
   assert.ok(keys.length > 10);
   assert.deepEqual(keys.filter((k) => !server.includes(k)), []);
+
+  // and the other way round: every message the server has is translated
+  const notMessages = /^(מי בחר את זה — | \(שגיאה )/;
+  const sent = [...server.replace(/^\s*\/\/.*$/gm, '').matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => m[1] ?? m[2])
+    .filter((s) => /[\u0590-\u05ff]/.test(s) && !notMessages.test(s));
+  assert.ok(sent.length > 40);
+  assert.deepEqual(sent.filter((s) => !EN[s]), []);
+});
+
+test('no Hebrew on the page is left out of the translations', () => {
+  const allowed = [/^const STATUS_TEXT/, /'עברית'/, /const playlistName/, /const raw = /, /String\(message\)\.match/];
+  const code = html.slice(html.indexOf('\n  };', html.indexOf('const EN = {')));
+  const left = code.split('\n').map((l) => l.trim())
+    .filter((l) => !l.startsWith('//') && !allowed.some((a) => a.test(l)))
+    .filter((l) => /[\u0590-\u05ff]/.test(l.replace(/\bt\('[^']*'/g, '').replace(/\s\/\/.*$/, '')));
+  assert.deepEqual(left, []);
 });
