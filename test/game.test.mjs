@@ -94,6 +94,18 @@ async function answers(c, name, mode) {
   return guesses;
 }
 
+test('default language: the host sets it, everyone gets it, and it outlives the game', async () => {
+  const c = client(memoryStore());
+  const now = async () => [(await c.get('/status')).data.defaultLang, (await c.admin('GET', '/overview')).data.defaultLang];
+  assert.deepEqual(await now(), ['he', 'he']);
+  assert.equal((await c.admin('POST', '/default-language', { lang: 'en' })).status, 200);
+  assert.deepEqual(await now(), ['en', 'en']);
+  assert.equal((await c.admin('POST', '/default-language', { lang: 'fr' })).status, 400);
+  assert.equal((await c.call('POST', '/admin/default-language', { lang: 'he' }, 'wrong')).status, 401);
+  await c.admin('POST', '/new-game', {});
+  assert.deepEqual(await now(), ['en', 'en']);
+});
+
 test('join validates names and links', async () => {
   const c = client(memoryStore());
   assert.equal((await c.post('/join', { name: '', url: SP('x') })).status, 400);

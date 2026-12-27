@@ -24,7 +24,7 @@ Only songs on Spotify can be added, so that every song can go into the game's pl
 
 ### Languages
 
-Player pages are in Hebrew, with a button to switch to English and back; each browser remembers its choice. The host view is in Hebrew only. Translations live in the `EN` table in `public/index.html`, including the server's messages to players, so update it when you change a Hebrew text.
+The whole site is in Hebrew and English, with a button to switch; each browser remembers its choice. The host sets the default language, for people who haven't picked one, at the top of the host view. It stays until changed, also when a game is reset. The PDF, the email and the names of new playlists are in Hebrew only. Translations live in the `EN` table in `public/index.html`, including the server's messages, so update it when you change a Hebrew text.
 
 ### Fixing a song mid-game
 

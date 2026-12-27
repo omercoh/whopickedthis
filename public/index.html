@@ -75,6 +75,8 @@ a { color: inherit; }
   font: 700 .95rem 'Figtree', system-ui, sans-serif; color: var(--ink); background: var(--card);
   border: 2px solid var(--line); border-radius: 999px;
 }
+.lang-btn[aria-pressed=true] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.default-lang { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .lang-btn:hover { border-color: var(--ink); }
 .flag { width: 28px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px var(--line); flex: none; }
 .linkbtn { background: none; border: 0; padding: 4px 0; font: inherit; color: var(--muted); text-decoration: underline; cursor: pointer; }
@@ -320,7 +322,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 
   /* ---------- translation ---------- */
   // Hebrew is the source language: t('טקסט') looks up its English version, and
-  // {0}, {1} are filled in from the arguments. The host view is always Hebrew.
+  // {0}, {1} are filled in from the arguments.
   const EN = {
     'מי בחר את זה?': 'Who picked this?',
     'מי בחר את השיר הזה?': 'Who picked this song?',
@@ -395,7 +397,147 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     '<strong>לא בדיוק.</strong> אמרתם {0}. זה היה {1}.': '<strong>Not quite.</strong> You said {0}. It was {1}.',
     'אי אפשר להתחבר למשחק. בדקו את החיבור לאינטרנט ונסו שוב.': 'Can\'t reach the game. Check your internet connection and try again.',
     'משהו השתבש. נסו שוב.': 'Something went wrong. Try again.',
-    // Messages the server sends to players. The wording must match game.mjs and api.mjs.
+    // The host view.
+    'קוד מנחה': 'Host code',
+    'פתיחת תצוגת מנחה': 'Open host view',
+    'קוד המנחה הוא ה-ADMIN_CODE שהגדרתם ב-Netlify.': 'The host code is the ADMIN_CODE you set in Netlify.',
+    'התחלת החידון': 'Start quiz',
+    'סיום המשחק והצגת תוצאות': 'End game and show results',
+    'איפוס משחק': 'Reset game',
+    '🏆 הצגת פודיום': '🏆 Show podium',
+    'פתיחה מחדש של החידון': 'Reopen quiz',
+    'הסרת כל השחקנים': 'Remove all players',
+    'הוסיפו לפחות {0} שחקנים כדי להתחיל ({1} עד כה).': 'Add at least {0} players to start ({1} so far).',
+    '{0} שחקנים עדיין לא הוסיפו שיר. אי אפשר להתחיל עד שלכולם יהיה שיר.': 'Players still without a song: {0}. Everyone needs a song before you can start.',
+    '{0} שחקנים מוכנים.': 'Players ready: {0}.',
+    '{0} מתוך {1} שחקנים הגישו תשובות.': '{0} of {1} players have sent answers.',
+    '{0} מתוך {1} שחקנים הגישו תשובות. כל אחד יכול עכשיו לראות את טבלת התוצאות.': '{0} of {1} players sent answers. Everyone can now see the leaderboard.',
+    'העתקת קישור לשחקנים': 'Copy player link',
+    'התנתקות': 'Sign out',
+    'ניתוק': 'Disconnect',
+    'שחקנים ושירים': 'Players and songs',
+    'התאמות': 'Matches',
+    'פלייליסטים': 'Playlists',
+    'ארכיון משחקים': 'Game archive',
+    'תצוגת מנחה': 'Host view',
+    'לא נוצר פלייליסט למשחק הזה.': 'This game has no playlist.',
+    'רענון פלייליסט': 'Refresh playlist',
+    'יצירת פלייליסט': 'Create playlist',
+    'שם המשחק': 'Game name',
+    'למשל: יום הולדת 40': 'For example: 40th birthday',
+    'שמירה': 'Save',
+    'שינוי שם': 'Rename',
+    'מתן שם למשחק': 'Name this game',
+    'התשובות הנכונות מוצגות.': 'The right answers are showing.',
+    'התשובות הנכונות מוסתרות, כדי שגם המנחה יוכל לשחק.': 'The right answers are hidden, so the host can play too.',
+    'הסתרת התשובות': 'Hide answers',
+    'הצגת התשובות (ספוילר)': 'Show answers (spoiler)',
+    'עדיין לא הוסיף/ה שיר': 'No song yet',
+    'שם השחקן': 'Player name',
+    'שיר (אפשר גם מאוחר יותר)': 'Song (can be added later)',
+    'או הדביקו קישור ישירות': 'Or paste a link',
+    'הוספת שחקן': 'Add player',
+    'אפשר להחליף שיר גם בזמן שהחידון פעיל. תשובות שכבר הוגשו נשמרות.': 'You can replace a song while the quiz is running. Answers already sent are kept.',
+    'המשחק הסתיים והשירים נעולים. כדי להחליף שיר, פתחו מחדש את החידון.': 'The game is over and the songs are locked. To replace one, reopen the quiz.',
+    'שיר חדש (השיר הנוכחי מוסתר)': 'New song (the current one is hidden)',
+    'שיר': 'Song',
+    '(לא חובה)': '(optional)',
+    'עריכה': 'Edit',
+    'הסרה': 'Remove',
+    'החלפת שיר': 'Replace song',
+    'הוסיף/ה שיר': 'Song added',
+    'שירים שנוספו: {0}. הם מוסתרים.': 'Songs added: {0}. They are hidden.',
+    'שירים שנוספו: {0}. אפשר יהיה להציג אותם כשיהיו יותר מ-{1}, כדי שלא יהיה ברור מי בחר מה.': 'Songs added: {0}. You can show them once there are more than {1}, so it isn\'t obvious who picked what.',
+    'שחקנים': 'Players',
+    'שירים': 'Songs',
+    'הסתרת השירים': 'Hide songs',
+    'הצגת השירים': 'Show songs',
+    'אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.': 'No players yet. Add one above, or share the player link so people can add their own songs.',
+    'אין עדיין שחקנים.': 'No players yet.',
+    'איפוס': 'Reset',
+    'הגיש/ה תשובות': 'Answers sent',
+    'שלו/שלה': 'Own song',
+    'ממתין': 'Waiting',
+    'ירוק פירושו נכון, אדום פירושו לא נכון. כותרות השירים מראות מי באמת בחר כל שיר.': 'Green means right, red means wrong. The song headings show who really picked each one.',
+    'שחקן': 'Player',
+    'ניקוד': 'Score',
+    'טוען…': 'Loading…',
+    'מחובר/ת לספוטיפיי כ־{0}. משחקים חדשים יקבלו פלייליסט אוטומטית.': 'Connected to Spotify as {0}. New games get a playlist automatically.',
+    'חברו חשבון ספוטיפיי כדי שכל משחק ייצור פלייליסט אוטומטית עם כל השירים.': 'Connect a Spotify account so that every game gets a playlist with all its songs.',
+    'התחברות לספוטיפיי': 'Connect Spotify',
+    'שם הפלייליסט': 'Playlist name',
+    '{0} שירים · נוצר ב-{1}': 'Songs: {0} · created {1}',
+    'פתיחה': 'Open',
+    'העתקת קישור': 'Copy link',
+    'מחיקה': 'Delete',
+    'היסטוריית פלייליסטים': 'Playlist history',
+    'עדיין אין פלייליסטים. הם ייווצרו אוטומטית כשמשחק מתחיל, אם החשבון מחובר.': 'No playlists yet. They are created when a game starts, if an account is connected.',
+    'לא הצלחנו לטעון את הארכיון. נסו לפתוח את הלשונית שוב.': 'We couldn\'t load the archive. Try opening the tab again.',
+    'פלייליסט': 'Playlist',
+    'הורדת PDF': 'Download PDF',
+    'שליחה למייל': 'Send by email',
+    'חזרה לכל המשחקים': 'Back to all games',
+    'המשחק מ־{0}': 'Game from {0}',
+    'לא נשלח למייל': 'not emailed',
+    '{0} שירים': 'Songs: {0}',
+    'שליחת ה-PDF למייל עדיין לא מוגדרת. הוסיפו RESEND_API_KEY ו-ARCHIVE_EMAIL ב-Netlify ופרסמו מחדש.': 'Emailing the PDF isn\'t set up yet. Add RESEND_API_KEY and ARCHIVE_EMAIL in Netlify and redeploy.',
+    'עדיין אין משחקים בארכיון. כל משחק שמסתיים נשמר כאן אוטומטית.': 'No games in the archive yet. Every game that ends is saved here.',
+    'מכינים…': 'Preparing…',
+    'פודיום התוצאות': 'Results podium',
+    'סגירה': 'Close',
+    '🏆 מקומות הבית': '🏆 The winners',
+    'הקישו בכל מקום כדי להמשיך': 'Tap anywhere to continue',
+    'הקישו כדי לסגור': 'Tap to close',
+    'המשחק הזה לא הסתיים, ולכן הוא לא יישמר בארכיון.': 'This game hasn\'t ended, so it won\'t be saved to the archive.',
+    'קישור השחקנים הועתק': 'Player link copied',
+    'העתיקו את קישור השחקנים הזה:': 'Copy this player link:',
+    'להסיר את {0}?': 'Remove {0}?',
+    'השיר שלו/שלה יוסר מהמשחק.': 'Their song will be removed from the game.',
+    'הוסר': 'Removed',
+    'לאפס את התשובות של {0}?': 'Reset {0}\'s answers?',
+    'הם יוכלו להגיש שוב כל עוד החידון פעיל.': 'They can send new ones while the quiz is running.',
+    'התשובות אופסו': 'Answers reset',
+    'לסיים את המשחק?': 'End the game?',
+    '{0} שחקנים עדיין לא הגישו תשובות. הם לא יראו ניקוד. כל השאר יראו את התוצאות שלהם מיד.': 'Players who haven\'t sent answers: {0}. They won\'t get a score. Everyone else sees their results right away.',
+    'כולם יראו את התוצאות שלהם מיד.': 'Everyone sees their results right away.',
+    'לאפס את המשחק?': 'Reset the game?',
+    'זה מוחק את כל השירים והתשובות. השחקנים יישארו, וכל אחד יבחר שיר חדש.': 'This deletes all songs and answers. The players stay, and each one picks a new song.',
+    'להסיר את כל השחקנים?': 'Remove all players?',
+    'זה מוחק את כל השחקנים, השירים והתשובות ומתחיל מאפס. אי אפשר לבטל את זה.': 'This deletes all players, songs and answers and starts over. It can\'t be undone.',
+    'הסרת כולם': 'Remove everyone',
+    'כל השחקנים הוסרו': 'All players removed',
+    'מעדכנים…': 'Updating…',
+    'הפלייליסט מוכן': 'The playlist is ready',
+    'זהירות, ספוילר!': 'Spoiler warning!',
+    'זה יראה לכם מי בחר כל שיר. אם גם אתם משחקים, זה יהרוס לכם את הניחושים.': 'This shows you who picked each song. If you\'re playing too, it will spoil your guesses.',
+    'הצגת התשובות': 'Show answers',
+    'שולחים…': 'Sending…',
+    'ה-PDF נשלח למייל': 'The PDF was emailed',
+    'למחוק את המשחק לתמיד?': 'Delete this game for good?',
+    'רשימת השירים והבוחרים תימחק מהארכיון, ואי אפשר לשחזר אותה. הפלייליסט בספוטיפיי לא יימחק.': 'Its songs and who picked them will be deleted from the archive and can\'t be restored. The Spotify playlist stays.',
+    'מחיקה לתמיד': 'Delete for good',
+    'המשחק נמחק': 'Game deleted',
+    'להתנתק מספוטיפיי?': 'Disconnect Spotify?',
+    'במשחקים הבאים לא ייווצר פלייליסט אוטומטית עד שתתחברו מחדש.': 'New games won\'t get a playlist until you connect again.',
+    'התנתקתם מספוטיפיי': 'Spotify disconnected',
+    'קישור הפלייליסט הועתק': 'Playlist link copied',
+    'העתיקו את קישור הפלייליסט:': 'Copy the playlist link:',
+    'למחוק את הפלייליסט?': 'Delete this playlist?',
+    'הוא יוסר מהיסטוריית הפלייליסטים, וגם מספוטיפיי אם עדיין מחוברים.': 'It will be removed from the playlist history, and from Spotify if it\'s still connected.',
+    'הפלייליסט נמחק': 'Playlist deleted',
+    'נשמר': 'Saved',
+    'השחקן נוסף': 'Player added',
+    'שם המשחק עודכן': 'Game name updated',
+    'השיר הוחלף': 'Song replaced',
+    'השיר הוחלף, אבל לא הצלחנו לעדכן את הפלייליסט בספוטיפיי': 'Song replaced, but we couldn\'t update the Spotify playlist',
+    'שם הפלייליסט עודכן': 'Playlist name updated',
+    'ספוטיפיי חובר בהצלחה': 'Spotify connected',
+    'החיבור לספוטיפיי נכשל. נסו שוב.': 'Connecting to Spotify failed. Try again.',
+    'שפת האתר כברירת מחדל': 'Default site language',
+    'למי שעוד לא בחר שפה בעצמו.': 'For anyone who hasn\'t picked a language themselves.',
+    'שפת ברירת המחדל עודכנה': 'Default language updated',
+    '(שגיאה {0} מספוטיפיי)': '(Spotify error {0})',
+    // Messages the server sends. The wording must match game.mjs and api.mjs.
     // server:start
     'משהו השתבש אצלנו. נסו שוב.': 'Something went wrong on our side. Try again.',
     'בקשה לא תקינה.': 'That request wasn\'t valid.',
@@ -413,18 +555,56 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'כבר הגשתם את התשובות שלכם.': 'You already sent your answers.',
     'התאימו כל שיר לפני ההגשה.': 'Match every song before sending.',
     'כל שחקן יכול להיות מותאם לשיר אחד בלבד.': 'Each player can go with only one song.',
+    'המשחק לא נמצא בארכיון.': 'That game isn\'t in the archive.',
+    'שליחת מיילים לא מוגדרת. הוסיפו RESEND_API_KEY ו-ARCHIVE_EMAIL ב-Netlify ופרסמו מחדש.': 'Email isn\'t set up. Add RESEND_API_KEY and ARCHIVE_EMAIL in Netlify and redeploy.',
+    'שליחת המייל נכשלה. נסו שוב, או הורידו את ה-PDF.': 'Sending the email failed. Try again, or download the PDF.',
+    'שם משחק יכול להכיל עד 60 תווים.': 'A game name can be up to 60 characters.',
+    'ספוטיפיי לא מחובר. התחברו בלשונית ״פלייליסטים״ ונסו שוב.': 'Spotify isn\'t connected. Connect it in the Playlists tab and try again.',
+    'אין במשחק הזה שירים מספוטיפיי, אז אי אפשר ליצור לו פלייליסט.': 'This game has no songs from Spotify, so it can\'t have a playlist.',
+    'עדכון הפלייליסט נכשל. אם הוא שייך לחשבון ספוטיפיי אחר, מחקו אותו בלשונית ״פלייליסטים״ ונסו שוב.': 'Updating the playlist failed. If it belongs to another Spotify account, delete it in the Playlists tab and try again.',
+    'יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בלשונית ״פלייליסטים״.': 'Creating the playlist failed. Try again, or reconnect Spotify in the Playlists tab.',
+    'אפשר ליצור פלייליסט מכאן רק כשהחידון פעיל.': 'You can create a playlist from here only while the quiz is running.',
+    'חסר מזהה משחק.': 'The game id is missing.',
+    'חיפוש שירים לא הוגדר. הוסיפו SPOTIFY_CLIENT_ID ו-SPOTIFY_CLIENT_SECRET ב-Netlify תחת Site configuration → Environment variables, ואז פרסמו מחדש.': 'Song search isn\'t set up. Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in Netlify under Site configuration → Environment variables, then redeploy.',
+    'החיפוש לא הצליח כרגע. אפשר להדביק את הקישור ידנית.': 'The search isn\'t working right now. You can paste a link instead.',
+    'ה-ADMIN_CODE לא הוגדר. הוסיפו אותו ב-Netlify תחת Site configuration → Environment variables, ואז פרסמו מחדש.': 'ADMIN_CODE isn\'t set. Add it in Netlify under Site configuration → Environment variables, then redeploy.',
+    'קוד המנחה לא נכון.': 'That host code is wrong.',
+    'אפשר לערוך שירים רק לפני תחילת החידון.': 'Songs can be edited only before the quiz starts.',
+    'השחקן הזה כבר לא קיים.': 'That player no longer exists.',
+    'השם הזה כבר קיים ברשימה.': 'That name is already on the list.',
+    'אפשר להחליף שיר כך רק כשהחידון פעיל.': 'You can replace a song this way only while the quiz is running.',
+    'אפשר להסיר שחקנים רק לפני תחילת החידון.': 'Players can be removed only before the quiz starts.',
+    'הוסיפו לפחות 3 שחקנים לפני ההתחלה.': 'Add at least 3 players before starting.',
+    'לכל השחקנים צריך להיות שיר לפני שמתחילים. השלימו או הוסיפו קישורים לשחקנים שחסר להם.': 'Every player needs a song before you start. Add songs for the players who are missing one.',
+    'השינוי הזה לא אפשרי מהמצב הנוכחי.': 'That change isn\'t possible right now.',
+    'אפשר לאפס תשובות רק כשהחידון פעיל.': 'Answers can be reset only while the quiz is running.',
+    'לא ניתן לזהות את כתובת האתר.': 'We couldn\'t work out the site\'s address.',
+    'חסר מזהה פלייליסט.': 'The playlist id is missing.',
+    'תנו שם לפלייליסט.': 'Give the playlist a name.',
+    'הפלייליסט לא נמצא.': 'We couldn\'t find that playlist.',
+    'הנתיב לא נמצא.': 'That address doesn\'t exist.',
+    'בחרו עברית או אנגלית.': 'Choose Hebrew or English.',
     // server:end
   };
-  let playerLang = 'he';
-  try { if (localStorage.getItem('wpt-lang') === 'en') playerLang = 'en'; } catch { /* storage unavailable */ }
-  let uiLang = 'he'; // what the page shows now
-  function applyLang() {
-    uiLang = location.hash === '#admin' ? 'he' : playerLang;
+  // The language this person picked, kept in their browser. Until they pick one,
+  // they get the site's default, which the host sets.
+  let chosenLang = null;
+  try { chosenLang = localStorage.getItem('wpt-lang'); } catch { /* storage unavailable */ }
+  if (!['he', 'en'].includes(chosenLang)) chosenLang = null;
+  let uiLang = chosenLang || 'he'; // what the page shows now
+  function applyLang(lang) {
+    uiLang = lang;
     document.documentElement.lang = uiLang;
     document.documentElement.dir = uiLang === 'en' ? 'ltr' : 'rtl';
   }
   const t = (he, ...args) =>
     ((uiLang === 'en' && EN[he]) || he).replace(/\{(\d)\}/g, (_, i) => args[i]);
+
+  // A server message in the page's language. It may end with Spotify's error code.
+  function serverText(message) {
+    const [, text, code] = String(message).match(/^(.*?)(?: \(שגיאה (\d+) מספוטיפיי\))?$/s);
+    return t(text) + (code ? ` ${t('(שגיאה {0} מספוטיפיי)', code)}` : '');
+  }
 
   // Drawn rather than emoji: Chrome on Windows shows flag emoji as letters.
   const FLAG_CANADA = '<svg class="flag" viewBox="0 0 9600 4800" aria-hidden="true"><path fill="#fff" d="M0 0h9600v4800H0z"/><path fill="#d52b1e" d="M0 0h2400v4800H0zM7200 0h2400v4800H7200zM4890 4430l-45-863a95 95 0 0 1 111-98l859 151-116-320a65 65 0 0 1 20-73l941-762-212-99a65 65 0 0 1-34-79l186-572-542 115a65 65 0 0 1-73-38l-105-247-423 454a65 65 0 0 1-111-57l204-1052-327 189a65 65 0 0 1-91-27l-332-652-332 652a65 65 0 0 1-91 27l-327-189 204 1052a65 65 0 0 1-111 57l-423-454-105 247a65 65 0 0 1-73 38l-542-115 186 572a65 65 0 0 1-34 79l-212 99 941 762a65 65 0 0 1 20 73l-116 320 859-151a95 95 0 0 1 111 98l-45 863z"/></svg>';
@@ -563,7 +743,10 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     if (blob && res.ok) return res.blob();
     let data = null;
     try { data = await res.json(); } catch { /* no body */ }
-    if (!res.ok) throw Object.assign(new Error(t(data?.error || 'משהו השתבש. נסו שוב.')), { status: res.status });
+    if (!res.ok) {
+      const raw = data?.error || 'משהו השתבש. נסו שוב.';
+      throw Object.assign(new Error(serverText(raw)), { raw, status: res.status });
+    }
     return data;
   }
 
@@ -628,29 +811,50 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     if (el) { el.textContent = d.gameName || ''; el.hidden = !d.gameName; }
   }
 
-  /* ---------- language switch (player pages) ---------- */
+  /* ---------- language switch ---------- */
   function langRowHtml() {
     const to = uiLang === 'en' ? 'he' : 'en';
     const [flag, label] = to === 'en' ? [FLAG_CANADA, 'English'] : [FLAG_ISRAEL, 'עברית'];
     return `<div class="lang-row"><button class="lang-btn" type="button" data-lang="${to}" lang="${to}">${flag}<span>${label}</span></button></div>`;
   }
 
-  // Redraws the current page in the other language, keeping what was typed.
+  function chooseLang(lang) {
+    chosenLang = lang;
+    local.set('wpt-lang', lang);
+  }
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-lang]');
     if (!btn) return;
-    local.set('wpt-lang', btn.dataset.lang);
-    playerLang = btn.dataset.lang;
-    applyLang();
+    chooseLang(btn.dataset.lang);
+    redrawIn(btn.dataset.lang);
+  });
+
+  // Asks the server for the default language, for people who haven't picked one.
+  async function useDefaultLang() {
+    if (chosenLang) return;
+    try {
+      const { defaultLang } = await api('/status');
+      if (!chosenLang && ['he', 'en'].includes(defaultLang) && defaultLang !== uiLang) redrawIn(defaultLang);
+    } catch { /* stay in Hebrew */ }
+  }
+
+  // Redraws the current page in another language, keeping what was typed.
+  function redrawIn(lang) {
+    applyLang(lang);
+    if (!app.childElementCount) return; // nothing drawn yet
     const typed = $$('input[id]', app).map((el) => [el.id, el.value]);
     const openLinkBox = $('.song-link-fallback', app)?.open;
     const scrollY = window.scrollY;
-    if (current) show(current);
+    if (location.hash === '#admin') {
+      if (adminCode && admin.data) drawAdmin();
+      else renderAdminLogin();
+    } else if (current) show(current);
     else renderHome();
     typed.forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.value = value; });
-    if (openLinkBox !== undefined) $('.song-link-fallback', app).open = openLinkBox;
+    const linkBox = $('.song-link-fallback', app);
+    if (linkBox && openLinkBox !== undefined) linkBox.open = openLinkBox;
     window.scrollTo(0, scrollY);
-  });
+  }
 
   /* ---------- in-page player ---------- */
   // Plays part of a song in Spotify's or YouTube's own player, below the
@@ -782,7 +986,6 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   function route() {
     stopPoll();
     closePodium();
-    applyLang();
     if (location.hash === '#admin') renderAdmin();
     else renderHome();
   }
@@ -1099,20 +1302,21 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   function renderAdminLogin(message = '') {
     stopPoll();
     setView(`
-      <div class="bar"><a class="brand" href="#">מי בחר את זה?</a></div>
+      ${langRowHtml()}
+      <div class="bar"><a class="brand" href="#">${t('מי בחר את זה?')}</a></div>
       <div class="stack">
-        <h2>כניסת מנחה</h2>
+        <h2>${t('כניסת מנחה')}</h2>
         <form id="admin-form" class="stack" autocomplete="off">
           <div>
-            <label for="code">קוד מנחה</label>
+            <label for="code">${t('קוד מנחה')}</label>
             <input id="code" type="password" required autocomplete="current-password" dir="ltr">
           </div>
-          <button class="btn block" type="submit">פתיחת תצוגת מנחה</button>
+          <button class="btn block" type="submit">${t('פתיחת תצוגת מנחה')}</button>
           <p id="error" class="error" role="alert">${esc(message)}</p>
         </form>
-        <p class="small muted">קוד המנחה הוא ה-ADMIN_CODE שהגדרתם ב-Netlify.</p>
+        <p class="small muted">${t('קוד המנחה הוא ה-ADMIN_CODE שהגדרתם ב-Netlify.')}</p>
       </div>
-    `, { title: 'כניסת מנחה' });
+    `, { title: t('כניסת מנחה') });
     app.onsubmit = async (e) => {
       e.preventDefault();
       adminCode = $('#code').value;
@@ -1131,7 +1335,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         adminCode = ''; session.del('wpt-admin');
         return renderAdminLogin(err.message);
       }
-      setView(`<div class="bar"><a class="brand" href="#">מי בחר את זה?</a></div><p class="error">${esc(err.message)}</p>`);
+      setView(`<div class="bar"><a class="brand" href="#">${t('מי בחר את זה?')}</a></div><p class="error">${esc(err.message)}</p>`);
       return;
     }
     startPoll(() => refreshAdmin(false), 5000);
@@ -1163,87 +1367,96 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const d = admin.data;
     const { entries, submissions, status } = d;
     const subCount = submissions.length;
-    const statusLabel = { setup: 'אוספים שירים', live: 'החידון פעיל', finished: 'התוצאות התקבלו' }[status];
+    const statusLabel = t(STATUS_TEXT[status]);
 
     const missing = entries.filter((e) => !e.url).length;
 
     let actions = '';
     if (status === 'setup') {
       const enough = entries.length >= d.minPlayers && missing === 0;
-      actions = `<button class="btn" data-action="status" data-status="live" ${enough ? '' : 'disabled'}>התחלת החידון</button>`;
+      actions = `<button class="btn" data-action="status" data-status="live" ${enough ? '' : 'disabled'}>${t('התחלת החידון')}</button>`;
     } else if (status === 'live') {
-      actions = `<button class="btn" data-action="status" data-status="finished">סיום המשחק והצגת תוצאות</button>
-                 <button class="btn ghost" data-action="status" data-status="setup">איפוס משחק</button>`;
+      actions = `<button class="btn" data-action="status" data-status="finished">${t('סיום המשחק והצגת תוצאות')}</button>
+                 <button class="btn ghost" data-action="status" data-status="setup">${t('איפוס משחק')}</button>`;
     } else {
-      const podiumBtn = subCount > 0 ? '<button class="btn" data-action="show-podium">🏆 הצגת פודיום</button> ' : '';
-      actions = `${podiumBtn}<button class="btn ghost" data-action="status" data-status="live">פתיחה מחדש של החידון</button>
-                 <button class="btn ghost" data-action="status" data-status="setup">איפוס משחק</button>`;
+      const podiumBtn = subCount > 0 ? `<button class="btn" data-action="show-podium">${t('🏆 הצגת פודיום')}</button> ` : '';
+      actions = `${podiumBtn}<button class="btn ghost" data-action="status" data-status="live">${t('פתיחה מחדש של החידון')}</button>
+                 <button class="btn ghost" data-action="status" data-status="setup">${t('איפוס משחק')}</button>`;
     }
-    if (entries.length) actions += ' <button class="btn ghost danger" data-action="remove-all">הסרת כל השחקנים</button>';
+    if (entries.length) actions += ` <button class="btn ghost danger" data-action="remove-all">${t('הסרת כל השחקנים')}</button>`;
     const hint = status === 'setup'
-      ? (entries.length < d.minPlayers ? `הוסיפו לפחות ${d.minPlayers} שחקנים כדי להתחיל (${entries.length} עד כה).`
-        : missing > 0 ? `${missing} שחקנים עדיין לא הוסיפו שיר. אי אפשר להתחיל עד שלכולם יהיה שיר.`
-        : `${entries.length} שחקנים מוכנים.`)
-      : status === 'live' ? `${subCount} מתוך ${entries.length} שחקנים הגישו תשובות.`
-      : `${subCount} מתוך ${entries.length} שחקנים הגישו תשובות. כל אחד יכול עכשיו לראות את טבלת התוצאות.`;
+      ? (entries.length < d.minPlayers ? t('הוסיפו לפחות {0} שחקנים כדי להתחיל ({1} עד כה).', d.minPlayers, entries.length)
+        : missing > 0 ? t('{0} שחקנים עדיין לא הוסיפו שיר. אי אפשר להתחיל עד שלכולם יהיה שיר.', missing)
+        : t('{0} שחקנים מוכנים.', entries.length))
+      : status === 'live' ? t('{0} מתוך {1} שחקנים הגישו תשובות.', subCount, entries.length)
+      : t('{0} מתוך {1} שחקנים הגישו תשובות. כל אחד יכול עכשיו לראות את טבלת התוצאות.', subCount, entries.length);
 
     setView(`
+      ${langRowHtml()}
       <div class="bar">
-        <a class="brand" href="#">מי בחר את זה?</a>
-        <span class="small"><button class="linkbtn" data-action="copy">העתקת קישור לשחקנים</button> · <button class="linkbtn" data-action="signout">התנתקות</button></span>
+        <a class="brand" href="#">${t('מי בחר את זה?')}</a>
+        <span class="small"><button class="linkbtn" data-action="copy">${t('העתקת קישור לשחקנים')}</button> · <button class="linkbtn" data-action="signout">${t('התנתקות')}</button></span>
       </div>
       <section class="panel statusbar">
         <div>${currentNameHtml(d)}<span class="pill">${statusLabel}</span><p class="small muted" style="margin:8px 0 0">${esc(hint)}</p></div>
         <div class="actions">${actions}</div>
         ${status === 'live' ? currentPlaylistHtml(d) : ''}
+        ${defaultLangHtml(d)}
       </section>
       <div class="tabs" role="tablist">
-        <button class="tab" role="tab" data-action="tab" data-tab="players" aria-selected="${admin.tab === 'players'}">שחקנים ושירים</button>
-        <button class="tab" role="tab" data-action="tab" data-tab="picks" aria-selected="${admin.tab === 'picks'}">התאמות</button>
-        <button class="tab" role="tab" data-action="tab" data-tab="playlists" aria-selected="${admin.tab === 'playlists'}">פלייליסטים</button>
-        <button class="tab" role="tab" data-action="tab" data-tab="archive" aria-selected="${admin.tab === 'archive'}">ארכיון משחקים</button>
+        <button class="tab" role="tab" data-action="tab" data-tab="players" aria-selected="${admin.tab === 'players'}">${t('שחקנים ושירים')}</button>
+        <button class="tab" role="tab" data-action="tab" data-tab="picks" aria-selected="${admin.tab === 'picks'}">${t('התאמות')}</button>
+        <button class="tab" role="tab" data-action="tab" data-tab="playlists" aria-selected="${admin.tab === 'playlists'}">${t('פלייליסטים')}</button>
+        <button class="tab" role="tab" data-action="tab" data-tab="archive" aria-selected="${admin.tab === 'archive'}">${t('ארכיון משחקים')}</button>
       </div>
       <div id="tabbody">${{ players: playersTab, picks: picksTab, playlists: playlistsTab, archive: archiveTab }[admin.tab](d)}</div>
       <p id="error" class="error" role="alert"></p>
-    `, { wide: true, title: 'תצוגת מנחה' });
+    `, { wide: true, title: t('תצוגת מנחה') });
     app.onclick = adminClick;
     app.onsubmit = adminSubmit;
     app.oninput = handleSongSearchInput;
     window.scrollTo(0, scrollY);
   }
 
+  function defaultLangHtml(d) {
+    const option = (lang, flag, label) => `<button class="lang-btn" type="button" lang="${lang}" data-action="default-lang" data-value="${lang}" aria-pressed="${d.defaultLang === lang}">${flag}<span>${label}</span></button>`;
+    return `<div class="default-lang"><div><strong id="default-lang-label">${t('שפת האתר כברירת מחדל')}</strong>
+      <p class="small muted">${t('למי שעוד לא בחר שפה בעצמו.')}</p></div>
+      <div class="actions" role="group" aria-labelledby="default-lang-label">${option('he', FLAG_ISRAEL, 'עברית')}${option('en', FLAG_CANADA, 'English')}</div></div>`;
+  }
+
   function currentPlaylistHtml(d) {
-    return `<div class="game-playlist">${d.playlist ? playlistLinkHtml(d.playlist) : '<span class="small">לא נוצר פלייליסט למשחק הזה.</span>'}
-      <button class="btn ghost sm" type="button" data-action="current-playlist">${d.playlist ? 'רענון פלייליסט' : 'יצירת פלייליסט'}</button>
-      ${admin.playlistError ? `<p class="error" role="alert">${esc(admin.playlistError)}</p>` : ''}</div>`;
+    return `<div class="game-playlist">${d.playlist ? playlistLinkHtml(d.playlist) : `<span class="small">${t('לא נוצר פלייליסט למשחק הזה.')}</span>`}
+      <button class="btn ghost sm" type="button" data-action="current-playlist">${d.playlist ? t('רענון פלייליסט') : t('יצירת פלייליסט')}</button>
+      ${admin.playlistError ? `<p class="error" role="alert">${esc(serverText(admin.playlistError))}</p>` : ''}</div>`;
   }
 
   function currentNameHtml(d) {
     if (admin.namingCurrent) {
       return `<form class="name-form" data-form="current-name" autocomplete="off">
-        <div><label for="current-game-name">שם המשחק</label>
-        <input id="current-game-name" name="game-title" maxlength="60" value="${esc(d.gameName)}" placeholder="למשל: יום הולדת 40" dir="auto"></div>
-        <div class="actions"><button class="btn sm" type="submit">שמירה</button>
-        <button class="btn ghost sm" type="button" data-action="cancel-current-name">ביטול</button></div></form>`;
+        <div><label for="current-game-name">${t('שם המשחק')}</label>
+        <input id="current-game-name" name="game-title" maxlength="60" value="${esc(d.gameName)}" placeholder="${t('למשל: יום הולדת 40')}" dir="auto"></div>
+        <div class="actions"><button class="btn sm" type="submit">${t('שמירה')}</button>
+        <button class="btn ghost sm" type="button" data-action="cancel-current-name">${t('ביטול')}</button></div></form>`;
     }
     return `<div class="game-title">${d.gameName ? `<h2>${esc(d.gameName)}</h2>` : ''}
-      <button class="linkbtn small" type="button" data-action="name-current">${d.gameName ? 'שינוי שם' : 'מתן שם למשחק'}</button></div>`;
+      <button class="linkbtn small" type="button" data-action="name-current">${d.gameName ? t('שינוי שם') : t('מתן שם למשחק')}</button></div>`;
   }
 
   // The host usually plays too, so nothing shows who picked what until they ask.
   const spoilerBar = () => `<div class="spoiler-bar">
-    <p class="small muted">${admin.reveal ? 'התשובות הנכונות מוצגות.' : 'התשובות הנכונות מוסתרות, כדי שגם המנחה יוכל לשחק.'}</p>
-    <button class="btn ghost sm" type="button" data-action="${admin.reveal ? 'hide-answers' : 'reveal-answers'}">${admin.reveal ? 'הסתרת התשובות' : 'הצגת התשובות (ספוילר)'}</button>
+    <p class="small muted">${admin.reveal ? t('התשובות הנכונות מוצגות.') : t('התשובות הנכונות מוסתרות, כדי שגם המנחה יוכל לשחק.')}</p>
+    <button class="btn ghost sm" type="button" data-action="${admin.reveal ? 'hide-answers' : 'reveal-answers'}">${admin.reveal ? t('הסתרת התשובות') : t('הצגת התשובות (ספוילר)')}</button>
   </div>`;
 
   // One "who picked what" row, shared by the current game and the archive.
   function entryRow(e, controls) {
     const link = e.url
       ? `<a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a>`
-      : '<span class="link waiting-song">עדיין לא הוסיף/ה שיר</span>';
+      : `<span class="link waiting-song">${t('עדיין לא הוסיף/ה שיר')}</span>`;
     return `<li class="entry"><div><span class="who">${esc(e.name)}</span>${link}</div>${controls}</li>`;
   }
-  const trackNumber = (e) => `<span class="small muted">שיר מס׳ ${e.n}</span>`;
+  const trackNumber = (e) => `<span class="small muted">${t('שיר מס׳ {0}', e.n)}</span>`;
 
   const MANY_ENOUGH = 3;
 
@@ -1253,49 +1466,49 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const list = [...d.entries].sort(byName);
     const add = setup ? `
       <form class="panel grid2" data-form="entry" autocomplete="off">
-        <div><label for="add-name">שם השחקן</label><input id="add-name" ${NICK_ATTRS} maxlength="30" required dir="auto"></div>
+        <div><label for="add-name">${t('שם השחקן')}</label><input id="add-name" ${NICK_ATTRS} maxlength="30" required dir="auto"></div>
         <div class="song-picker" data-url-field="add-url">
-          <label for="search-add-url">שיר (אפשר גם מאוחר יותר)</label>
-          <input id="search-add-url" class="song-search-input" type="text" autocomplete="off" placeholder="הקלידו שם שיר או אמן…">
+          <label for="search-add-url">${t('שיר (אפשר גם מאוחר יותר)')}</label>
+          <input id="search-add-url" class="song-search-input" type="text" autocomplete="off" placeholder="${t('הקלידו שם שיר או אמן…')}">
           <ul class="song-search-results" hidden></ul>
           <details class="song-link-fallback">
-            <summary>או הדביקו קישור ישירות</summary>
+            <summary>${t('או הדביקו קישור ישירות')}</summary>
             <input id="add-url" name="url" type="url" inputmode="url" placeholder="https://…" dir="ltr">
           </details>
         </div>
-        <button class="btn" type="submit">הוספת שחקן</button>
+        <button class="btn" type="submit">${t('הוספת שחקן')}</button>
       </form>` : `<p class="muted small">${live
-      ? 'אפשר להחליף שיר גם בזמן שהחידון פעיל. תשובות שכבר הוגשו נשמרות.'
-      : 'המשחק הסתיים והשירים נעולים. כדי להחליף שיר, פתחו מחדש את החידון.'}</p>`;
+      ? t('אפשר להחליף שיר גם בזמן שהחידון פעיל. תשובות שכבר הוגשו נשמרות.')
+      : t('המשחק הסתיים והשירים נעולים. כדי להחליף שיר, פתחו מחדש את החידון.')}</p>`;
     const rows = list.map((e) => {
       if ((setup || live) && admin.editing === nk(e.name)) {
         return `<li class="entry"><form data-form="${live ? 'song' : 'entry'}" autocomplete="off">
           ${live ? `<input type="hidden" name="name" value="${esc(e.name)}"><span class="who">${esc(e.name)}</span>`
             : `<input type="hidden" name="oldName" value="${esc(e.name)}">
-          <div><label for="edit-name">שם השחקן</label><input id="edit-name" ${NICK_ATTRS} maxlength="30" required value="${esc(e.name)}" dir="auto"></div>`}
+          <div><label for="edit-name">${t('שם השחקן')}</label><input id="edit-name" ${NICK_ATTRS} maxlength="30" required value="${esc(e.name)}" dir="auto"></div>`}
           <div class="song-picker" data-url-field="edit-url">
-            <label for="search-edit-url">${e.url && !admin.reveal ? 'שיר חדש (השיר הנוכחי מוסתר)' : 'שיר'}</label>
-            <input id="search-edit-url" class="song-search-input" type="text" autocomplete="off" placeholder="הקלידו שם שיר או אמן…" value="${e.url && admin.reveal ? esc(songLabel(e)) : ''}">
+            <label for="search-edit-url">${e.url && !admin.reveal ? t('שיר חדש (השיר הנוכחי מוסתר)') : t('שיר')}</label>
+            <input id="search-edit-url" class="song-search-input" type="text" autocomplete="off" placeholder="${t('הקלידו שם שיר או אמן…')}" value="${e.url && admin.reveal ? esc(songLabel(e)) : ''}">
             <ul class="song-search-results" hidden></ul>
             <details class="song-link-fallback" ${e.url && admin.reveal ? '' : 'open'}>
-              <summary>או הדביקו קישור ישירות</summary>
-              <input id="edit-url" name="url" type="url" placeholder="https://…${live ? '' : ' (לא חובה)'}" ${live ? 'required' : ''} value="${admin.reveal ? esc(e.url) : ''}" dir="ltr">
+              <summary>${t('או הדביקו קישור ישירות')}</summary>
+              <input id="edit-url" name="url" type="url" placeholder="https://…${live ? '' : ` ${t('(לא חובה)')}`}" ${live ? 'required' : ''} value="${admin.reveal ? esc(e.url) : ''}" dir="ltr">
             </details>
           </div>
-          <div class="actions"><button class="btn sm" type="submit">שמירה</button>
-          <button class="btn ghost sm" type="button" data-action="cancel-edit">ביטול</button></div></form></li>`;
+          <div class="actions"><button class="btn sm" type="submit">${t('שמירה')}</button>
+          <button class="btn ghost sm" type="button" data-action="cancel-edit">${t('ביטול')}</button></div></form></li>`;
       }
       const controls = setup
-        ? `<div class="actions"><button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">עריכה</button>
-           <button class="btn ghost danger sm" data-action="delete" data-name="${esc(e.name)}">הסרה</button></div>`
+        ? `<div class="actions"><button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">${t('עריכה')}</button>
+           <button class="btn ghost danger sm" data-action="delete" data-name="${esc(e.name)}">${t('הסרה')}</button></div>`
         : live
-          ? `<div class="actions" style="align-items:center">${trackNumber(e)}<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">החלפת שיר</button></div>`
+          ? `<div class="actions" style="align-items:center">${trackNumber(e)}<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">${t('החלפת שיר')}</button></div>`
           : trackNumber(e);
       if (admin.reveal) return entryRow(e, controls);
       const own = setup ? controls : live
-        ? `<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">החלפת שיר</button>` : '';
+        ? `<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">${t('החלפת שיר')}</button>` : '';
       return `<li class="entry"><div><span class="who">${esc(e.name)}</span>
-        <span class="link${e.url ? '' : ' waiting-song'}">${e.url ? 'הוסיף/ה שיר' : 'עדיין לא הוסיף/ה שיר'}</span></div>${own}</li>`;
+        <span class="link${e.url ? '' : ' waiting-song'}">${e.url ? t('הוסיף/ה שיר') : t('עדיין לא הוסיף/ה שיר')}</span></div>${own}</li>`;
     }).join('');
     if (!admin.reveal && list.length) {
       // Songs are hidden until the host asks. With only a few it is easy to work
@@ -1307,113 +1520,114 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         .sort((a, b) => songLabel(a).localeCompare(songLabel(b), undefined, { sensitivity: 'base', numeric: true }))
         .map((e) => `<li class="entry"><a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a></li>`)
         .join('');
-      const hidden = `<li class="muted">שירים שנוספו: ${withSong.length}. ${canShow ? 'הם מוסתרים.' : `אפשר יהיה להציג אותם כשיהיו יותר מ-${MANY_ENOUGH}, כדי שלא יהיה ברור מי בחר מה.`}</li>`;
+      const hidden = `<li class="muted">${canShow ? t('שירים שנוספו: {0}. הם מוסתרים.', withSong.length) : t('שירים שנוספו: {0}. אפשר יהיה להציג אותם כשיהיו יותר מ-{1}, כדי שלא יהיה ברור מי בחר מה.', withSong.length, MANY_ENOUGH)}</li>`;
       return `<div class="stack">${add}${spoilerBar()}<div class="split-lists">
-        <div><h3>שחקנים</h3><ul class="entry-list">${rows}</ul></div>
-        <div><div class="spoiler-bar"><h3>שירים</h3>
-          <button class="btn ghost sm" type="button" data-action="toggle-songs" ${canShow ? '' : 'disabled'}>${shown ? 'הסתרת השירים' : 'הצגת השירים'}</button></div>
+        <div><h3>${t('שחקנים')}</h3><ul class="entry-list">${rows}</ul></div>
+        <div><div class="spoiler-bar"><h3>${t('שירים')}</h3>
+          <button class="btn ghost sm" type="button" data-action="toggle-songs" ${canShow ? '' : 'disabled'}>${shown ? t('הסתרת השירים') : t('הצגת השירים')}</button></div>
           <ul class="entry-list">${songs || hidden}</ul></div>
       </div></div>`;
     }
-    return `<div class="stack">${add}${list.length ? spoilerBar() : ''}<ul class="entry-list">${rows || '<li class="muted">אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.</li>'}</ul></div>`;
+    return `<div class="stack">${add}${list.length ? spoilerBar() : ''}<ul class="entry-list">${rows || `<li class="muted">${t('אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.')}</li>`}</ul></div>`;
   }
 
   function picksTab(d) {
-    if (!d.entries.length) return '<p class="muted">אין עדיין שחקנים.</p>';
+    if (!d.entries.length) return `<p class="muted">${t('אין עדיין שחקנים.')}</p>`;
     const tracks = [...d.entries].sort((a, b) => a.n - b.n);
     const players = [...d.entries].sort(byName);
     if (d.status !== 'finished' && !admin.reveal) {
       const rows = players.map((p) => {
         const done = d.submissions.some((s) => nk(s.name) === nk(p.name));
-        const reset = done ? `<button class="btn ghost sm" data-action="reset-guess" data-name="${esc(p.name)}">איפוס</button>` : '';
+        const reset = done ? `<button class="btn ghost sm" data-action="reset-guess" data-name="${esc(p.name)}">${t('איפוס')}</button>` : '';
         return `<li class="entry"><div><span class="who">${esc(p.name)}</span>
-          <span class="link${done ? '' : ' waiting-song'}">${done ? 'הגיש/ה תשובות' : 'עדיין לא הגיש/ה'}</span></div>${reset}</li>`;
+          <span class="link${done ? '' : ' waiting-song'}">${done ? t('הגיש/ה תשובות') : t('עדיין לא הגיש/ה')}</span></div>${reset}</li>`;
       }).join('');
       return `<div class="stack">${spoilerBar()}<ul class="entry-list">${rows}</ul></div>`;
     }
-    const head = tracks.map((t) => `<th>שיר מס׳ ${t.n}<small>${esc(t.name)}</small></th>`).join('');
+    const head = tracks.map((s) => `<th>${t('שיר מס׳ {0}', s.n)}<small>${esc(s.name)}</small></th>`).join('');
     const body = players.map((p) => {
       const sub = d.submissions.find((s) => nk(s.name) === nk(p.name));
-      const cells = tracks.map((t) => {
-        if (nk(t.name) === nk(p.name)) return '<td class="na">שלו/שלה</td>';
+      const cells = tracks.map((s) => {
+        if (nk(s.name) === nk(p.name)) return `<td class="na">${t('שלו/שלה')}</td>`;
         if (!sub) return '<td></td>';
-        const g = sub.guesses[t.id];
-        const right = g && nk(g) === nk(t.name);
+        const g = sub.guesses[s.id];
+        const right = g && nk(g) === nk(s.name);
         return `<td class="${right ? 'good' : 'bad'}">${esc(g || '')}${right ? ' ✓' : ' ✗'}</td>`;
       }).join('');
-      const score = sub ? `${sub.score}/${sub.total}` : 'ממתין';
+      const score = sub ? `${sub.score}/${sub.total}` : t('ממתין');
       const reset = sub && d.status === 'live'
-        ? `<button class="btn ghost sm" data-action="reset-guess" data-name="${esc(p.name)}">איפוס</button>` : '';
+        ? `<button class="btn ghost sm" data-action="reset-guess" data-name="${esc(p.name)}">${t('איפוס')}</button>` : '';
       return `<tr class="${sub ? '' : 'waiting'}"><td>${esc(p.name)}</td><td>${score}</td>${cells}<td>${reset}</td></tr>`;
     }).join('');
     return `<div class="stack">${d.status === 'finished' ? '' : spoilerBar()}
-      <p class="small muted">ירוק פירושו נכון, אדום פירושו לא נכון. כותרות השירים מראות מי באמת בחר כל שיר.</p>
-      <div class="scroll"><table class="matrix"><thead><tr><th>שחקן</th><th>ניקוד</th>${head}<th></th></tr></thead><tbody>${body}</tbody></table></div>
+      <p class="small muted">${t('ירוק פירושו נכון, אדום פירושו לא נכון. כותרות השירים מראות מי באמת בחר כל שיר.')}</p>
+      <div class="scroll"><table class="matrix"><thead><tr><th>${t('שחקן')}</th><th>${t('ניקוד')}</th>${head}<th></th></tr></thead><tbody>${body}</tbody></table></div>
     </div>`;
   }
 
   function playlistsTab() {
     const sp = admin.spotify;
     const connectPanel = !sp
-      ? '<p class="muted">טוען…</p>'
+      ? `<p class="muted">${t('טוען…')}</p>`
       : sp.connected
-        ? `<div class="panel"><p>מחובר/ת לספוטיפיי כ־<strong>${esc(sp.displayName)}</strong>. משחקים חדשים יקבלו פלייליסט אוטומטית.</p>
-           <button class="btn ghost sm" data-action="spotify-disconnect">התנתקות</button></div>`
-        : `<div class="panel"><p class="muted">חברו חשבון ספוטיפיי כדי שכל משחק ייצור פלייליסט אוטומטית עם כל השירים.</p>
-           <a class="btn" href="/api/spotify/connect?code=${encodeURIComponent(adminCode)}">התחברות לספוטיפיי</a></div>`;
+        ? `<div class="panel"><p>${t('מחובר/ת לספוטיפיי כ־{0}. משחקים חדשים יקבלו פלייליסט אוטומטית.', `<strong>${esc(sp.displayName)}</strong>`)}</p>
+           <button class="btn ghost sm" data-action="spotify-disconnect">${t('ניתוק')}</button></div>`
+        : `<div class="panel"><p class="muted">${t('חברו חשבון ספוטיפיי כדי שכל משחק ייצור פלייליסט אוטומטית עם כל השירים.')}</p>
+           <a class="btn" href="/api/spotify/connect?code=${encodeURIComponent(adminCode)}">${t('התחברות לספוטיפיי')}</a></div>`;
 
     const list = admin.playlists || [];
     const rows = list.map((p) => {
       if (admin.editingPlaylist === p.id) {
         return `<li class="entry"><form data-form="playlist-rename" data-id="${esc(p.id)}">
-          <div><label for="playlist-name">שם הפלייליסט</label><input id="playlist-name" name="name" maxlength="100" required value="${esc(p.name)}" dir="auto"></div>
-          <div class="actions"><button class="btn sm" type="submit">שמירה</button>
-          <button class="btn ghost sm" type="button" data-action="cancel-playlist-edit">ביטול</button></div></form></li>`;
+          <div><label for="playlist-name">${t('שם הפלייליסט')}</label><input id="playlist-name" name="name" maxlength="100" required value="${esc(p.name)}" dir="auto"></div>
+          <div class="actions"><button class="btn sm" type="submit">${t('שמירה')}</button>
+          <button class="btn ghost sm" type="button" data-action="cancel-playlist-edit">${t('ביטול')}</button></div></form></li>`;
       }
-      const created = new Date(p.createdAt).toLocaleDateString('he-IL');
-      return `<li class="entry"><div><span class="who">${esc(p.name)}</span>
-        <span class="link">${p.trackCount} שירים · נוצר ב-${created}</span></div>
+      const created = formatDate(p.createdAt, { dateStyle: uiLang === 'en' ? 'medium' : 'short' });
+      return `<li class="entry"><div><span class="who">${esc(playlistName(p))}</span>
+        <span class="link">${t('{0} שירים · נוצר ב-{1}', p.trackCount, created)}</span></div>
         <div class="actions">
-          <a class="btn ghost sm" href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">פתיחה</a>
-          <button class="btn ghost sm" type="button" data-action="copy-playlist" data-url="${esc(p.url)}">העתקת קישור</button>
-          <button class="btn ghost sm" type="button" data-action="rename-playlist" data-id="${esc(p.id)}">שינוי שם</button>
-          <button class="btn ghost danger sm" type="button" data-action="delete-playlist" data-id="${esc(p.id)}">מחיקה</button>
+          <a class="btn ghost sm" href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">${t('פתיחה')}</a>
+          <button class="btn ghost sm" type="button" data-action="copy-playlist" data-url="${esc(p.url)}">${t('העתקת קישור')}</button>
+          <button class="btn ghost sm" type="button" data-action="rename-playlist" data-id="${esc(p.id)}">${t('שינוי שם')}</button>
+          <button class="btn ghost danger sm" type="button" data-action="delete-playlist" data-id="${esc(p.id)}">${t('מחיקה')}</button>
         </div></li>`;
     }).join('');
 
     return `<div class="stack">${connectPanel}
       <div>
-        <h3>היסטוריית פלייליסטים</h3>
-        <ul class="entry-list">${rows || '<li class="muted">עדיין אין פלייליסטים. הם ייווצרו אוטומטית כשמשחק מתחיל, אם החשבון מחובר.</li>'}</ul>
+        <h3>${t('היסטוריית פלייליסטים')}</h3>
+        <ul class="entry-list">${rows || `<li class="muted">${t('עדיין אין פלייליסטים. הם ייווצרו אוטומטית כשמשחק מתחיל, אם החשבון מחובר.')}</li>`}</ul>
       </div>
     </div>`;
   }
 
-  const gameDate = (g) => new Date(g.endedAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' });
+  const formatDate = (ms, opts) => new Date(ms).toLocaleString(uiLang === 'en' ? 'en-GB' : 'he-IL', opts);
+  const gameDate = (g) => formatDate(g.endedAt, { dateStyle: uiLang === 'en' ? 'medium' : 'short', timeStyle: 'short' });
 
   function archiveTab() {
-    if (!admin.archive) return '<p class="muted">לא הצלחנו לטעון את הארכיון. נסו לפתוח את הלשונית שוב.</p>';
+    if (!admin.archive) return `<p class="muted">${t('לא הצלחנו לטעון את הארכיון. נסו לפתוח את הלשונית שוב.')}</p>`;
     const { games, emailConfigured } = admin.archive;
     const buttons = (g) => `<div class="actions">
-      ${g.playlist ? `<a class="btn ghost sm" href="${esc(safeUrl(g.playlist.url))}" target="_blank" rel="noopener noreferrer">פלייליסט</a>` : ''}
-      <button class="btn ghost sm" type="button" data-action="refresh-playlist" data-id="${esc(g.id)}">${g.playlist ? 'רענון פלייליסט' : 'יצירת פלייליסט'}</button>
-      <button class="btn ghost sm" type="button" data-action="game-pdf" data-id="${esc(g.id)}">הורדת PDF</button>
-      <button class="btn ghost sm" type="button" data-action="email-game" data-id="${esc(g.id)}">שליחה למייל</button>
-      <button class="btn ghost sm" type="button" data-action="rename-game" data-id="${esc(g.id)}">שינוי שם</button>
-      <button class="btn ghost danger sm" type="button" data-action="delete-game" data-id="${esc(g.id)}">מחיקה</button>
+      ${g.playlist ? `<a class="btn ghost sm" href="${esc(safeUrl(g.playlist.url))}" target="_blank" rel="noopener noreferrer">${t('פלייליסט')}</a>` : ''}
+      <button class="btn ghost sm" type="button" data-action="refresh-playlist" data-id="${esc(g.id)}">${g.playlist ? t('רענון פלייליסט') : t('יצירת פלייליסט')}</button>
+      <button class="btn ghost sm" type="button" data-action="game-pdf" data-id="${esc(g.id)}">${t('הורדת PDF')}</button>
+      <button class="btn ghost sm" type="button" data-action="email-game" data-id="${esc(g.id)}">${t('שליחה למייל')}</button>
+      <button class="btn ghost sm" type="button" data-action="rename-game" data-id="${esc(g.id)}">${t('שינוי שם')}</button>
+      <button class="btn ghost danger sm" type="button" data-action="delete-game" data-id="${esc(g.id)}">${t('מחיקה')}</button>
     </div>`;
 
     const renameForm = (g) => `<form data-form="game-rename" data-id="${esc(g.id)}" autocomplete="off">
-      <div><label for="game-name">שם המשחק</label><input id="game-name" name="name" maxlength="60" value="${esc(g.name)}" placeholder="${esc(gameDate(g))}" dir="auto"></div>
-      <div class="actions"><button class="btn sm" type="submit">שמירה</button>
-      <button class="btn ghost sm" type="button" data-action="cancel-game-rename">ביטול</button></div></form>`;
+      <div><label for="game-name">${t('שם המשחק')}</label><input id="game-name" name="name" maxlength="60" value="${esc(g.name)}" placeholder="${esc(gameDate(g))}" dir="auto"></div>
+      <div class="actions"><button class="btn sm" type="submit">${t('שמירה')}</button>
+      <button class="btn ghost sm" type="button" data-action="cancel-game-rename">${t('ביטול')}</button></div></form>`;
 
     const open = games.find((g) => g.id === admin.openGame);
     if (open) {
       return `<div class="stack">
-        <button class="linkbtn" type="button" data-action="close-game">חזרה לכל המשחקים</button>
+        <button class="linkbtn" type="button" data-action="close-game">${t('חזרה לכל המשחקים')}</button>
         ${admin.editingGame === open.id ? `<div class="entry">${renameForm(open)}</div>` : `<div class="statusbar">
-          <div><h3>${open.name ? esc(open.name) : `המשחק מ־${esc(gameDate(open))}`}</h3>
+          <div><h3>${open.name ? esc(open.name) : t('המשחק מ־{0}', esc(gameDate(open)))}</h3>
           ${open.name ? `<p class="small muted" style="margin:6px 0 0">${esc(gameDate(open))}</p>` : ''}</div>${buttons(open)}</div>`}
         <ul class="entry-list">${[...open.songs].sort(byName).map((e) => entryRow(e, trackNumber(e))).join('')}</ul>
       </div>`;
@@ -1421,21 +1635,21 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 
     const rows = games.map((g) => {
       if (admin.editingGame === g.id) return `<li class="entry">${renameForm(g)}</li>`;
-      const mail = emailConfigured && !g.emailedAt ? ' · לא נשלח למייל' : '';
+      const mail = emailConfigured && !g.emailedAt ? ` · ${t('לא נשלח למייל')}` : '';
       return `<li class="entry game-row"><button class="game-open" type="button" data-action="open-game" data-id="${esc(g.id)}">
         <span class="who">${esc(g.name || gameDate(g))}</span>
-        <span class="link">${g.name ? `${esc(gameDate(g))} · ` : ''}${g.songs.length} שירים${mail}</span></button>${buttons(g)}</li>`;
+        <span class="link">${g.name ? `${esc(gameDate(g))} · ` : ''}${t('{0} שירים', g.songs.length)}${mail}</span></button>${buttons(g)}</li>`;
     }).join('');
     const mailNote = emailConfigured ? ''
-      : '<p class="small muted">שליחת ה-PDF למייל עדיין לא מוגדרת. הוסיפו RESEND_API_KEY ו-ARCHIVE_EMAIL ב-Netlify ופרסמו מחדש.</p>';
+      : `<p class="small muted">${t('שליחת ה-PDF למייל עדיין לא מוגדרת. הוסיפו RESEND_API_KEY ו-ARCHIVE_EMAIL ב-Netlify ופרסמו מחדש.')}</p>`;
     return `<div class="stack">${mailNote}
-      <ul class="entry-list">${rows || '<li class="muted">עדיין אין משחקים בארכיון. כל משחק שמסתיים נשמר כאן אוטומטית.</li>'}</ul>
+      <ul class="entry-list">${rows || `<li class="muted">${t('עדיין אין משחקים בארכיון. כל משחק שמסתיים נשמר כאן אוטומטית.')}</li>`}</ul>
     </div>`;
   }
 
   async function downloadGamePdf(btn) {
     const game = admin.archive.games.find((g) => g.id === btn.dataset.id);
-    setBusy(btn, true, 'מכינים…');
+    setBusy(btn, true, t('מכינים…'));
     try {
       const file = await api('/admin/games/pdf?id=' + encodeURIComponent(game.id), { admin: true, blob: true });
       const a = document.createElement('a');
@@ -1492,12 +1706,12 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     el.className = 'podium-overlay';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-label', 'פודיום התוצאות');
+    el.setAttribute('aria-label', t('פודיום התוצאות'));
     el.innerHTML = `
-      <button class="podium-close" type="button" aria-label="סגירה">✕</button>
-      <h2 class="podium-title">🏆 מקומות הבית</h2>
+      <button class="podium-close" type="button" aria-label="${t('סגירה')}">✕</button>
+      <h2 class="podium-title">${t('🏆 מקומות הבית')}</h2>
       <div class="podium-stage">${cols}</div>
-      <p class="podium-hint">הקישו בכל מקום כדי להמשיך</p>
+      <p class="podium-hint">${t('הקישו בכל מקום כדי להמשיך')}</p>
     `;
     document.body.appendChild(el);
     document.body.style.overflow = 'hidden';
@@ -1520,7 +1734,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     col?.classList.add('revealed');
     if (place === 1) burstConfetti(podiumEl);
     const hint = $('.podium-hint', podiumEl);
-    if (hint) hint.textContent = podiumStep >= podiumTotal ? 'הקישו כדי לסגור' : 'הקישו בכל מקום כדי להמשיך';
+    if (hint) hint.textContent = podiumStep >= podiumTotal ? t('הקישו כדי לסגור') : t('הקישו בכל מקום כדי להמשיך');
   }
 
   function burstConfetti(el) {
@@ -1556,6 +1770,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     }
   }
 
+  const unsavedNote = () => (admin.data.status === 'live' ? ` ${t('המשחק הזה לא הסתיים, ולכן הוא לא יישמר בארכיון.')}` : '');
+
   async function adminClick(e) {
     if (handleSongResultClick(e)) return;
     const el = e.target.closest('[data-action]');
@@ -1573,17 +1789,17 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     else if (act === 'signout') { adminCode = ''; session.del('wpt-admin'); stopPoll(); renderAdminLogin(); }
     else if (act === 'copy') {
       const link = location.origin + location.pathname;
-      try { await navigator.clipboard.writeText(link); toast('קישור השחקנים הועתק'); }
-      catch { window.prompt('העתיקו את קישור השחקנים הזה:', link); }
+      try { await navigator.clipboard.writeText(link); toast(t('קישור השחקנים הועתק')); }
+      catch { window.prompt(t('העתיקו את קישור השחקנים הזה:'), link); }
     }
     else if (act === 'delete') {
-      if (await askConfirm({ title: `להסיר את ${name}?`, body: 'השיר שלו/שלה יוסר מהמשחק.', ok: 'הסרה', danger: true })) {
-        mutate(() => api('/admin/entry/delete', { method: 'POST', admin: true, body: { name } }), 'הוסר');
+      if (await askConfirm({ title: t('להסיר את {0}?', name), body: t('השיר שלו/שלה יוסר מהמשחק.'), ok: t('הסרה'), danger: true })) {
+        mutate(() => api('/admin/entry/delete', { method: 'POST', admin: true, body: { name } }), t('הוסר'));
       }
     }
     else if (act === 'reset-guess') {
-      if (await askConfirm({ title: `לאפס את התשובות של ${name}?`, body: 'הם יוכלו להגיש שוב כל עוד החידון פעיל.', ok: 'איפוס', danger: true })) {
-        mutate(() => api('/admin/reset-guess', { method: 'POST', admin: true, body: { name } }), 'התשובות אופסו');
+      if (await askConfirm({ title: t('לאפס את התשובות של {0}?', name), body: t('הם יוכלו להגיש שוב כל עוד החידון פעיל.'), ok: t('איפוס'), danger: true })) {
+        mutate(() => api('/admin/reset-guess', { method: 'POST', admin: true, body: { name } }), t('התשובות אופסו'));
       }
     }
     else if (act === 'status') {
@@ -1592,22 +1808,25 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       if (next === 'finished') {
         const missing = d.entries.length - d.submissions.length;
         const ok = await askConfirm({
-          title: 'לסיים את המשחק?',
-          body: missing > 0 ? `${missing} שחקנים עדיין לא הגישו תשובות. הם לא יראו ניקוד. כל השאר יראו את התוצאות שלהם מיד.` : 'כולם יראו את התוצאות שלהם מיד.',
-          ok: 'סיום המשחק והצגת תוצאות',
+          title: t('לסיים את המשחק?'),
+          body: missing > 0 ? t('{0} שחקנים עדיין לא הגישו תשובות. הם לא יראו ניקוד. כל השאר יראו את התוצאות שלהם מיד.', missing) : t('כולם יראו את התוצאות שלהם מיד.'),
+          ok: t('סיום המשחק והצגת תוצאות'),
         });
         if (!ok) return;
       } else if (next === 'setup') {
-        const ok = await askConfirm({ title: 'לאפס את המשחק?', body: `זה מוחק את כל השירים והתשובות. השחקנים יישארו, וכל אחד יבחר שיר חדש.${d.status === 'live' ? ' המשחק הזה לא הסתיים, ולכן הוא לא יישמר בארכיון.' : ''}`, ok: 'איפוס משחק', danger: true });
+        const ok = await askConfirm({ title: t('לאפס את המשחק?'), body: t('זה מוחק את כל השירים והתשובות. השחקנים יישארו, וכל אחד יבחר שיר חדש.') + unsavedNote(), ok: t('איפוס משחק'), danger: true });
         if (!ok) return;
       }
       mutate(() => api('/admin/status', { method: 'POST', admin: true, body: { status: next } }).then(() => { admin.tab = next === 'setup' ? 'players' : 'picks'; }));
     }
+    else if (act === 'default-lang') {
+      if (!chosenLang) chooseLang(uiLang); // the host's own page shouldn't follow the default
+      mutate(() => api('/admin/default-language', { method: 'POST', admin: true, body: { lang: el.dataset.value } }), t('שפת ברירת המחדל עודכנה'));
+    }
     else if (act === 'show-podium') { showPodium(admin.data); }
     else if (act === 'remove-all') {
-      const unsaved = admin.data.status === 'live' ? ' המשחק הזה לא הסתיים, ולכן הוא לא יישמר בארכיון.' : '';
-      if (await askConfirm({ title: 'להסיר את כל השחקנים?', body: `זה מוחק את כל השחקנים, השירים והתשובות ומתחיל מאפס. אי אפשר לבטל את זה.${unsaved}`, ok: 'הסרת כולם', danger: true })) {
-        mutate(() => api('/admin/new-game', { method: 'POST', admin: true, body: {} }).then(() => { admin.tab = 'players'; admin.editing = null; }), 'כל השחקנים הוסרו');
+      if (await askConfirm({ title: t('להסיר את כל השחקנים?'), body: t('זה מוחק את כל השחקנים, השירים והתשובות ומתחיל מאפס. אי אפשר לבטל את זה.') + unsavedNote(), ok: t('הסרת כולם'), danger: true })) {
+        mutate(() => api('/admin/new-game', { method: 'POST', admin: true, body: {} }).then(() => { admin.tab = 'players'; admin.editing = null; }), t('כל השחקנים הוסרו'));
       }
     }
     else if (act === 'open-game') { admin.openGame = el.dataset.id; admin.editingGame = null; drawAdmin(); }
@@ -1616,14 +1835,14 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     else if (act === 'cancel-game-rename') { admin.editingGame = null; drawAdmin(); }
     else if (act === 'game-pdf') { downloadGamePdf(el); }
     else if (act === 'refresh-playlist') {
-      setBusy(el, true, 'מעדכנים…');
-      await mutate(() => api('/admin/games/playlist', { method: 'POST', admin: true, body: { id: el.dataset.id } }).then(() => { admin.playlists = null; }), 'הפלייליסט מוכן');
+      setBusy(el, true, t('מעדכנים…'));
+      await mutate(() => api('/admin/games/playlist', { method: 'POST', admin: true, body: { id: el.dataset.id } }).then(() => { admin.playlists = null; }), t('הפלייליסט מוכן'));
       setBusy(el, false);
     }
     else if (act === 'current-playlist') {
-      setBusy(el, true, 'מעדכנים…');
+      setBusy(el, true, t('מעדכנים…'));
       await mutate(() => api('/admin/game-playlist', { method: 'POST', admin: true })
-        .then(() => { admin.playlists = null; admin.playlistError = ''; }, (err) => { admin.playlistError = err.message; throw err; }), 'הפלייליסט מוכן');
+        .then(() => { admin.playlists = null; admin.playlistError = ''; }, (err) => { admin.playlistError = err.raw ?? err.message; throw err; }), t('הפלייליסט מוכן'));
       setBusy(el, false);
       if (admin.playlistError && adminCode) drawAdmin();
     }
@@ -1632,37 +1851,37 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     else if (act === 'toggle-songs') { admin.showSongs = !admin.showSongs; drawAdmin(); }
     else if (act === 'hide-answers') { admin.reveal = false; admin.editing = null; drawAdmin(); }
     else if (act === 'reveal-answers') {
-      if (await askConfirm({ title: 'זהירות, ספוילר!', body: 'זה יראה לכם מי בחר כל שיר. אם גם אתם משחקים, זה יהרוס לכם את הניחושים.', ok: 'הצגת התשובות', danger: true })) {
+      if (await askConfirm({ title: t('זהירות, ספוילר!'), body: t('זה יראה לכם מי בחר כל שיר. אם גם אתם משחקים, זה יהרוס לכם את הניחושים.'), ok: t('הצגת התשובות'), danger: true })) {
         admin.reveal = true; admin.editing = null; drawAdmin();
       }
     }
     else if (act === 'email-game') {
-      setBusy(el, true, 'שולחים…');
-      await mutate(() => api('/admin/games/email', { method: 'POST', admin: true, body: { id: el.dataset.id } }), 'ה-PDF נשלח למייל');
+      setBusy(el, true, t('שולחים…'));
+      await mutate(() => api('/admin/games/email', { method: 'POST', admin: true, body: { id: el.dataset.id } }), t('ה-PDF נשלח למייל'));
       setBusy(el, false);
     }
     else if (act === 'delete-game') {
       const id = el.dataset.id;
-      if (await askConfirm({ title: 'למחוק את המשחק לתמיד?', body: 'רשימת השירים והבוחרים תימחק מהארכיון, ואי אפשר לשחזר אותה. הפלייליסט בספוטיפיי לא יימחק.', ok: 'מחיקה לתמיד', danger: true })) {
-        mutate(() => api('/admin/games/delete', { method: 'POST', admin: true, body: { id } }).then(() => { admin.openGame = null; }), 'המשחק נמחק');
+      if (await askConfirm({ title: t('למחוק את המשחק לתמיד?'), body: t('רשימת השירים והבוחרים תימחק מהארכיון, ואי אפשר לשחזר אותה. הפלייליסט בספוטיפיי לא יימחק.'), ok: t('מחיקה לתמיד'), danger: true })) {
+        mutate(() => api('/admin/games/delete', { method: 'POST', admin: true, body: { id } }).then(() => { admin.openGame = null; }), t('המשחק נמחק'));
       }
     }
     else if (act === 'spotify-disconnect') {
-      if (await askConfirm({ title: 'להתנתק מספוטיפיי?', body: 'במשחקים הבאים לא ייווצר פלייליסט אוטומטית עד שתתחברו מחדש.', ok: 'התנתקות', danger: true })) {
-        mutatePlaylists(() => api('/admin/spotify/disconnect', { method: 'POST', admin: true }), 'התנתקתם מספוטיפיי');
+      if (await askConfirm({ title: t('להתנתק מספוטיפיי?'), body: t('במשחקים הבאים לא ייווצר פלייליסט אוטומטית עד שתתחברו מחדש.'), ok: t('ניתוק'), danger: true })) {
+        mutatePlaylists(() => api('/admin/spotify/disconnect', { method: 'POST', admin: true }), t('התנתקתם מספוטיפיי'));
       }
     }
     else if (act === 'copy-playlist') {
       const url = el.dataset.url;
-      try { await navigator.clipboard.writeText(url); toast('קישור הפלייליסט הועתק'); }
-      catch { window.prompt('העתיקו את קישור הפלייליסט:', url); }
+      try { await navigator.clipboard.writeText(url); toast(t('קישור הפלייליסט הועתק')); }
+      catch { window.prompt(t('העתיקו את קישור הפלייליסט:'), url); }
     }
     else if (act === 'rename-playlist') { admin.editingPlaylist = el.dataset.id; drawAdmin(); const i = $('#playlist-name'); if (i) i.focus(); }
     else if (act === 'cancel-playlist-edit') { admin.editingPlaylist = null; drawAdmin(); }
     else if (act === 'delete-playlist') {
       const id = el.dataset.id;
-      if (await askConfirm({ title: 'למחוק את הפלייליסט?', body: 'הוא יוסר מהיסטוריית הפלייליסטים, וגם מספוטיפיי אם עדיין מחוברים.', ok: 'מחיקה', danger: true })) {
-        mutatePlaylists(() => api('/admin/playlists/delete', { method: 'POST', admin: true, body: { id } }), 'הפלייליסט נמחק');
+      if (await askConfirm({ title: t('למחוק את הפלייליסט?'), body: t('הוא יוסר מהיסטוריית הפלייליסטים, וגם מספוטיפיי אם עדיין מחוברים.'), ok: t('מחיקה'), danger: true })) {
+        mutatePlaylists(() => api('/admin/playlists/delete', { method: 'POST', admin: true, body: { id } }), t('הפלייליסט נמחק'));
       }
     }
   }
@@ -1678,14 +1897,14 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         // The current song isn't shown while answers are hidden, so blank means "keep it".
         if (!body.url.trim() && !admin.reveal) body.url = admin.data.entries.find((x) => x.name === body.oldName)?.url;
       }
-      mutate(() => api('/admin/entry', { method: 'POST', admin: true, body }).then(() => { admin.editing = null; }), body.oldName ? 'נשמר' : 'השחקן נוסף');
+      mutate(() => api('/admin/entry', { method: 'POST', admin: true, body }).then(() => { admin.editing = null; }), body.oldName ? t('נשמר') : t('השחקן נוסף'));
       return;
     }
     const nameForm = e.target.closest('form[data-form="current-name"]');
     if (nameForm) {
       e.preventDefault();
       const name = new FormData(nameForm).get('game-title');
-      mutate(() => api('/admin/game-name', { method: 'POST', admin: true, body: { name } }).then(() => { admin.namingCurrent = false; }), 'שם המשחק עודכן');
+      mutate(() => api('/admin/game-name', { method: 'POST', admin: true, body: { name } }).then(() => { admin.namingCurrent = false; }), t('שם המשחק עודכן'));
       return;
     }
     const songForm = e.target.closest('form[data-form="song"]');
@@ -1695,14 +1914,14 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       const body = { name: fd.get('name'), url: fd.get('url') };
       let playlistUpdated = true;
       mutate(() => api('/admin/entry/song', { method: 'POST', admin: true, body }).then((r) => { admin.editing = null; playlistUpdated = r.playlistUpdated; }))
-        .then(() => { if (admin.editing === null) toast(playlistUpdated ? 'השיר הוחלף' : 'השיר הוחלף, אבל לא הצלחנו לעדכן את הפלייליסט בספוטיפיי'); });
+        .then(() => { if (admin.editing === null) toast(playlistUpdated ? t('השיר הוחלף') : t('השיר הוחלף, אבל לא הצלחנו לעדכן את הפלייליסט בספוטיפיי')); });
       return;
     }
     const gameForm = e.target.closest('form[data-form="game-rename"]');
     if (gameForm) {
       e.preventDefault();
       const body = { id: gameForm.dataset.id, name: new FormData(gameForm).get('name') };
-      mutate(() => api('/admin/games/rename', { method: 'POST', admin: true, body }).then(() => { admin.editingGame = null; }), 'שם המשחק עודכן');
+      mutate(() => api('/admin/games/rename', { method: 'POST', admin: true, body }).then(() => { admin.editingGame = null; }), t('שם המשחק עודכן'));
       return;
     }
     const playlistForm = e.target.closest('form[data-form="playlist-rename"]');
@@ -1712,7 +1931,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       const name = new FormData(playlistForm).get('name');
       mutatePlaylists(
         () => api('/admin/playlists/rename', { method: 'POST', admin: true, body: { id, name } }).then(() => { admin.editingPlaylist = null; }),
-        'שם הפלייליסט עודכן',
+        t('שם הפלייליסט עודכן'),
       );
     }
   }
@@ -1722,14 +1941,19 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     const params = new URLSearchParams(location.search);
     const result = params.get('spotify');
     if (!result) return;
-    toast(result === 'connected' ? 'ספוטיפיי חובר בהצלחה' : 'החיבור לספוטיפיי נכשל. נסו שוב.');
+    toast(result === 'connected' ? t('ספוטיפיי חובר בהצלחה') : t('החיבור לספוטיפיי נכשל. נסו שוב.'));
     if (location.hash === '#admin') admin.tab = 'playlists';
     params.delete('spotify');
     const qs = params.toString();
     history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
   }
-  checkSpotifyCallback();
-  route();
+  // Wait briefly for the default language, so the page doesn't start in the wrong
+  // one. If the server is slower than that, the page switches when it answers.
+  applyLang(uiLang);
+  Promise.race([useDefaultLang(), new Promise((r) => { setTimeout(r, 1500); })]).then(() => {
+    checkSpotifyCallback();
+    route();
+  });
 })();
 </script>
 </body>
