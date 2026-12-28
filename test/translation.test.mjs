@@ -24,7 +24,7 @@ test('translated server messages still match what the server sends', async () =>
   assert.deepEqual(keys.filter((k) => !server.includes(k)), []);
 
   // and the other way round: every message the server has is translated
-  const notMessages = /^(מי בחר את זה — | \(שגיאה )/;
+  const notMessages = /^ \(שגיאה /;
   const sent = [...server.replace(/^\s*\/\/.*$/gm, '').matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => m[1] ?? m[2])
     .filter((s) => /[\u0590-\u05ff]/.test(s) && !notMessages.test(s));
   assert.ok(sent.length > 40);

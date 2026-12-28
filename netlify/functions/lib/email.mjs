@@ -11,8 +11,18 @@ const TIMEOUT_MS = 6000;
 
 export const isConfigured = () => !!(process.env.RESEND_API_KEY && process.env.ARCHIVE_EMAIL);
 
-export async function sendGame(game, pdf) {
-  const label = game.name || `המשחק מ-${formatGameDate(game.endedAt)}`;
+function emailText(game, lang) {
+  const date = formatGameDate(game.endedAt, lang);
+  return lang === 'en' ? {
+    subject: `Who picked this? ${game.name || `Game from ${date}`}`,
+    html: `<p>The game is over. The list of its ${game.songs.length} songs and who picked each one is attached as a PDF.</p>`,
+  } : {
+    subject: `מי בחר את זה? ${game.name || `המשחק מ-${date}`}`,
+    html: `<p dir="rtl">המשחק הסתיים. רשימת ${game.songs.length} השירים ומי בחר כל אחד מצורפת כקובץ PDF.</p>`,
+  };
+}
+
+export async function sendGame(game, pdf, lang) {
   const res = await fetchWithTimeout('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -22,8 +32,7 @@ export async function sendGame(game, pdf) {
     body: JSON.stringify({
       from: process.env.EMAIL_FROM || DEFAULT_FROM,
       to: [process.env.ARCHIVE_EMAIL],
-      subject: `מי בחר את זה? ${label}`,
-      html: `<p dir="rtl">המשחק הסתיים. רשימת ${game.songs.length} השירים ומי בחר כל אחד מצורפת כקובץ PDF.</p>`,
+      ...emailText(game, lang),
       attachments: [{ filename: pdfFileName(game), content: pdf.toString('base64') }],
     }),
   }, TIMEOUT_MS);
