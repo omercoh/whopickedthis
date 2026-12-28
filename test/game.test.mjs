@@ -35,9 +35,9 @@ function fakeMailer({ configured = true, fail = false } = {}) {
   return {
     sent,
     isConfigured: () => configured,
-    sendGame: async (game, pdf) => {
+    sendGame: async (game, pdf, lang) => {
       if (fail) throw new Error('mail is down');
-      sent.push({ game, pdf });
+      sent.push({ game, pdf, lang });
     },
   };
 }
@@ -104,6 +104,28 @@ test('default language: the host sets it, everyone gets it, and it outlives the 
   assert.equal((await c.call('POST', '/admin/default-language', { lang: 'he' }, 'wrong')).status, 401);
   await c.admin('POST', '/new-game', {});
   assert.deepEqual(await now(), ['en', 'en']);
+});
+
+test('the playlist, email and PDF follow the default language', async () => {
+  for (const [lang, playlist, title] of [['he', /^מי בחר את זה — ערב$/, 'מי בחר את זה? ערב'], ['en', /^Who picked this\? — ערב$/, 'Who picked this? ערב']]) {
+    const store = memoryStore();
+    await connectSpotify(store);
+    const mailer = fakeMailer();
+    const created = [];
+    const spotifyApi = fakeSpotifyApi({ createPlaylist: async (_, name, description) => { created.push([name, description]); return { id: 'pl1', url: 'https://open.spotify.com/playlist/pl1' }; } });
+    const c = client(store, stubMeta, stubSearch, spotifyApi, ORIGIN, mailer);
+    for (const n of ['Ana', 'Ben', 'Cy']) await c.admin('POST', '/entry', { name: n, url: SP(n) });
+    if (lang === 'en') await c.admin('POST', '/default-language', { lang });
+    await c.admin('POST', '/game-name', { name: 'ערב' });
+    await c.admin('POST', '/status', { status: 'live' });
+    await c.admin('POST', '/status', { status: 'finished' });
+    assert.match(created[0][0], playlist);
+    assert.equal(/[א-ת]/.test(created[0][1]), lang === 'he');
+    assert.equal(mailer.sent[0].lang, lang);
+    // pdfkit stores a non-Latin title as UTF-16 with a byte order mark
+    const utf16 = Buffer.from(`\ufeff${title}`, 'utf16le').swap16();
+    assert.ok(mailer.sent[0].pdf.includes(utf16.subarray(2, 12)), lang);
+  }
 });
 
 test('join validates names and links', async () => {

@@ -81,10 +81,10 @@ export async function getCurrentUser(accessToken) {
 
 // Public, so that players can open the link: only the owner and people they
 // invite can open a private playlist.
-export async function createPlaylist(accessToken, name) {
+export async function createPlaylist(accessToken, name, description) {
   const data = await spotifyApi(accessToken, '/me/playlists', {
     method: 'POST',
-    body: JSON.stringify({ name, public: true, description: 'מי בחר את זה - כל השירים של המשחק הזה' }),
+    body: JSON.stringify({ name, public: true, description }),
   });
   return { id: data.id, url: data.external_urls?.spotify ?? `https://open.spotify.com/playlist/${data.id}` };
 }

@@ -21,6 +21,7 @@ import { SpotifyNotConfiguredError } from './spotify-errors.mjs';
 import { isShortLink, isSpotifyLink } from './spotify-links.mjs';
 import * as spotify from './spotify-playlist.mjs';
 import * as gameMailer from './email.mjs';
+import { playlistText } from './game-format.mjs';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -198,8 +199,8 @@ async function createGamePlaylist(store, songs, gameName, date, spotifyApi) {
 
   const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
   if (!accessToken) return null;
-  const name = `מי בחר את זה — ${gameName || new Date(date).toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' })}`;
-  const { id, url } = await spotifyApi.createPlaylist(accessToken, name);
+  const { name, description } = playlistText(gameName, date, await getDefaultLang(store));
+  const { id, url } = await spotifyApi.createPlaylist(accessToken, name, description);
   await spotifyApi.addTracks(accessToken, id, trackUris);
   await store.setJSON(playlistKey(id), { id, url, name, createdAt: Date.now(), trackCount: trackUris.length });
   return id;
@@ -226,9 +227,9 @@ const newGameId = () => randomBytes(8).toString('hex');
 const gameKey = (id) => 'games/' + encodeURIComponent(id);
 
 // Loaded on demand so a PDF problem can never take the game itself down.
-async function renderGamePdf(game, playlist) {
+async function renderGamePdf(game, playlist, lang) {
   const { gamePdf } = await import('./pdf.mjs');
-  return gamePdf(game, playlist);
+  return gamePdf(game, playlist, lang);
 }
 
 // Saves the finished game to the archive, once per ending. Reopening a game
@@ -256,7 +257,8 @@ async function ensureArchived(store, mailer) {
 
 async function emailGame(store, game, mailer) {
   const playlist = await currentPlaylistInfo(store, game);
-  await mailer.sendGame(game, await renderGamePdf(game, playlist));
+  const lang = await getDefaultLang(store);
+  await mailer.sendGame(game, await renderGamePdf(game, playlist, lang), lang);
   // Skip the update if the host deleted the game in the meantime.
   const current = await store.get(gameKey(game.id), { type: 'json' });
   if (current) await store.setJSON(gameKey(game.id), { ...current, emailedAt: Date.now() });
@@ -315,7 +317,7 @@ async function adminEmailGame(store, body, mailer) {
 
 async function adminGamePdf(store, query) {
   const game = await getArchivedGame(store, query?.id);
-  return renderGamePdf(game, await currentPlaylistInfo(store, game));
+  return renderGamePdf(game, await currentPlaylistInfo(store, game), await getDefaultLang(store));
 }
 
 // An empty name goes back to showing just the date.
@@ -336,7 +338,8 @@ async function adminRenameGame(store, body) {
   return { ok: true };
 }
 
-// The site's language for people who haven't picked one themselves.
+// The site's language for people who haven't picked one themselves. The PDF,
+// the email and new playlists are written in it too.
 async function getDefaultLang(store) {
   return (await store.get('settings', { type: 'json' }))?.defaultLang ?? 'he';
 }

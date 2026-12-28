@@ -534,7 +534,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'ספוטיפיי חובר בהצלחה': 'Spotify connected',
     'החיבור לספוטיפיי נכשל. נסו שוב.': 'Connecting to Spotify failed. Try again.',
     'שפת האתר כברירת מחדל': 'Default site language',
-    'למי שעוד לא בחר שפה בעצמו.': 'For anyone who hasn\'t picked a language themselves.',
+    'למי שעוד לא בחר שפה בעצמו, וגם לקובץ ה-PDF, למייל ולפלייליסטים חדשים.': 'For anyone who hasn\'t picked a language themselves, and for the PDF, the email and new playlists.',
     'שפת ברירת המחדל עודכנה': 'Default language updated',
     '(שגיאה {0} מספוטיפיי)': '(Spotify error {0})',
     // Messages the server sends. The wording must match game.mjs and api.mjs.
@@ -643,8 +643,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     return `<div class="song-title-row">${thumb}<p class="song-title">${esc(songLabel(s))}</p></div>`;
   };
 
-  // Playlists are created with a Hebrew title; English pages show just the game's name.
-  const playlistName = (p) => (uiLang === 'en' ? p.name.replace(/^מי בחר את זה — /, '') : p.name);
+  // A playlist's title starts in the language it was created in; pages in the other one show just the game's name.
+  const playlistName = (p) => p.name.replace(uiLang === 'en' ? /^מי בחר את זה — / : /^Who picked this\? — /, '');
   const playlistLinkHtml = (playlist) => playlist
     ? `<a class="playlist-link" href="${esc(safeUrl(playlist.url))}" target="_blank" rel="noopener noreferrer">${t('פלייליסט המשחק בספוטיפיי: {0}', esc(playlistName(playlist)))}</a>`
     : '';
@@ -1421,7 +1421,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   function defaultLangHtml(d) {
     const option = (lang, flag, label) => `<button class="lang-btn" type="button" lang="${lang}" data-action="default-lang" data-value="${lang}" aria-pressed="${d.defaultLang === lang}">${flag}<span>${label}</span></button>`;
     return `<div class="default-lang"><div><strong id="default-lang-label">${t('שפת האתר כברירת מחדל')}</strong>
-      <p class="small muted">${t('למי שעוד לא בחר שפה בעצמו.')}</p></div>
+      <p class="small muted">${t('למי שעוד לא בחר שפה בעצמו, וגם לקובץ ה-PDF, למייל ולפלייליסטים חדשים.')}</p></div>
       <div class="actions" role="group" aria-labelledby="default-lang-label">${option('he', FLAG_ISRAEL, 'עברית')}${option('en', FLAG_CANADA, 'English')}</div></div>`;
   }
 
