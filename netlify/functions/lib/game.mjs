@@ -4,13 +4,14 @@
 //
 // Data layout:
 //   meta                -> { status: 'setup' | 'live' | 'finished', playlistId?, gameId?, gameName?, archived? }
-//   entries/<nameKey>   -> { name, url, platform, title, artist, image, songId, createdAt }
-//                          (url/platform/title/artist/image are null until a song link is set)
+//   entries/<nameKey>   -> { name, songs: [{ songId, url, platform, title, artist, image }], createdAt, selfAdded? }
+//                          (one player; before players could have several songs, the single
+//                          song's fields were on the record itself, which is still read)
 //   guesses/<nameKey>   -> { name, guesses: { [songId]: playerName }, submittedAt }
 //   playlists/<id>      -> { id, url, name, createdAt, trackCount }  (history of every game's playlist)
 //   games/<id>          -> { id, name?, endedAt, playlistId, songs: [{ n, name, url, platform, title, artist, image }], emailedAt }
 //                          (archive of finished games; no guesses or scores)
-//   settings            -> { defaultLang: 'he' | 'en' }  (kept when a game is reset)
+//   settings            -> { defaultLang: 'he' | 'en', songsPerPlayer }  (kept when a game is reset)
 //   spotify-auth        -> { refreshToken, userId, displayName, connectedAt }  (one connected account)
 //   spotify-oauth-state -> { state, createdAt }  (single-use CSRF token for the connect flow)
 
@@ -32,6 +33,7 @@ export class HttpError extends Error {
 
 export const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 60;
+const MAX_SONGS_PER_PLAYER = 5;
 const MAX_NAME = 30;
 const MAX_GAME_NAME = 60;
 
@@ -55,10 +57,10 @@ function cleanName(raw) {
 }
 
 // Turns what someone pasted into a Spotify song link. Only songs on Spotify are
-// accepted, because the game's playlist can't hold anything else. `current` is
-// the song they already have: saving it again unchanged is always fine, even if
+// accepted, because the game's playlist can't hold anything else. `mine` are
+// the songs they already have: saving one again unchanged is always fine, even if
 // it dates from when YouTube links were allowed.
-async function readSongUrl(raw, current, spotifyApi) {
+async function readSongUrl(raw, mine, spotifyApi) {
   let u;
   try {
     u = new URL(String(raw ?? '').trim());
@@ -74,10 +76,65 @@ async function readSongUrl(raw, current, spotifyApi) {
   const trackId = isShortLink(u.href) ? await spotifyApi.resolveShortLink(u.href)
     : isSpotifyLink(u.href) ? spotifyApi.extractTrackId(u.pathname) : null;
   if (trackId) return { url: `https://open.spotify.com/track/${trackId}`, platform: 'spotify' };
-  if (current?.url === u.href) return { url: current.url, platform: current.platform };
+  const same = mine.find((s) => s.url === u.href);
+  if (same) return { url: same.url, platform: same.platform };
   throw new HttpError(400, isSpotifyLink(u.href)
     ? 'הקישור הזה לא מוביל לשיר בספוטיפיי. חפשו את השיר לפי שם.'
     : 'אפשר להוסיף רק שירים מספוטיפיי. חפשו את השיר לפי שם.');
+}
+
+// Every song can be in the game once. Only the link counts, so another version
+// of a song is a different song. `links` is what the player will have, by box
+// (null for an empty one), and `mine` what they have now: a song they already
+// hold isn't refused again. The message doesn't say who has the song, since
+// that is what the quiz is about.
+function refuseRepeats(links, mine, others) {
+  const given = links.filter(Boolean);
+  if (new Set(given.map((s) => s.url)).size < given.length) {
+    throw new HttpError(400, 'אותו שיר נבחר פעמיים. בחרו שיר אחר במקום אחד מהם.');
+  }
+  const has = (songs, url) => songs.some((s) => s.url === url);
+  const taken = links.findIndex((link) => link && has(others, link.url) && !has(mine, link.url));
+  if (taken < 0) return;
+  throw new HttpError(409, links.length > 1
+    ? `שיר ${taken + 1} כבר נבחר על ידי שחקן אחר. בחרו שיר אחר במקומו.`
+    : 'השיר הזה כבר נבחר על ידי שחקן אחר. בחרו שיר אחר במקומו.');
+}
+
+// Reads the links chosen for a player (null if new) into songs, keeping what is
+// already known about the ones they had. Blank links are left out.
+async function readSongs(urls, player, players, limit, fetchMeta, spotifyApi) {
+  const mine = player?.songs ?? [];
+  const links = await Promise.all(urls.map((u) => (String(u ?? '').trim() ? readSongUrl(u, mine, spotifyApi) : null)));
+  const given = links.filter(Boolean);
+  if (given.length > limit) throw new HttpError(400, 'בחרתם יותר מדי שירים. רעננו את הדף ונסו שוב.');
+  refuseRepeats(links, mine, songsOf(players.filter((p) => p !== player)));
+  return Promise.all(given.map((link) => describeSong(link, mine.find((s) => s.url === link.url), fetchMeta)));
+}
+
+// `known` is an earlier version of this song, if there is one.
+async function describeSong({ url, platform }, known, fetchMeta) {
+  const info = known?.url === url && hasMeta(known) ? known : await fetchMeta(url, platform);
+  return {
+    songId: known?.songId ?? randomBytes(4).toString('hex'),
+    url,
+    platform,
+    title: info?.title ?? null,
+    artist: info?.artist ?? null,
+    image: info?.image ?? null,
+  };
+}
+
+const linksIn = (body) => (Array.isArray(body?.urls) ? body.urls.slice(0, MAX_SONGS_PER_PLAYER) : [body?.url]);
+
+// Two people saving the same song at the same moment can both get through, so
+// it is checked again before the quiz starts. Returns their names, or null.
+function sharedSong(songs) {
+  for (const s of songs) {
+    const twin = songs.find((o) => o !== s && o.url === s.url);
+    if (twin) return [s.name, twin.name];
+  }
+  return null;
 }
 
 // ---------- storage helpers ----------
@@ -92,15 +149,31 @@ async function listJson(store, prefix) {
   return rows.filter(Boolean);
 }
 
-// Entries sorted by their random songId. The position is the "track number"
-// everyone sees; it reveals nothing about who picked what.
-async function loadEntries(store) {
+// Everyone on the list, each with their songs.
+async function loadPlayers(store) {
   const rows = await listJson(store, 'entries/');
-  rows.sort((a, b) => (a.songId < b.songId ? -1 : 1));
-  return rows.map((e, i) => ({ ...e, n: i + 1 }));
+  return rows.map(({ name, songs, createdAt, selfAdded = false, ...song }) => ({
+    name,
+    songs: songs ?? (song.url ? [song] : []),
+    createdAt,
+    selfAdded,
+  }));
 }
 
-const findEntry = (entries, name) => entries.find((e) => nameKey(e.name) === nameKey(name));
+// All songs with the name of who picked them, sorted by their random songId.
+// The position is the "track number" everyone sees; it reveals nothing about
+// who picked what.
+const songsOf = (players) => players
+  .flatMap((p) => p.songs.map((s) => ({ ...s, name: p.name })))
+  .sort((a, b) => (a.songId < b.songId ? -1 : 1))
+  .map((s, i) => ({ ...s, n: i + 1 }));
+
+const loadSongs = async (store) => songsOf(await loadPlayers(store));
+
+const savePlayer = (store, { name, songs, createdAt, selfAdded }) =>
+  store.setJSON(entryKey(name), { name, songs, createdAt, ...(selfAdded ? { selfAdded } : {}) });
+
+const findPlayer = (players, name) => players.find((p) => nameKey(p.name) === nameKey(name));
 const hasMeta = (e) => !!(e?.title || e?.artist);
 const publicSong = (e) => ({
   id: e.songId,
@@ -117,20 +190,11 @@ async function clearGuesses(store) {
   await Promise.all(blobs.map((b) => store.delete(b.key)));
 }
 
-// Keeps the players but forgets their songs. Fresh song ids reshuffle the track
-// order, so a player's position doesn't carry over to the next game.
+// Keeps the players but forgets their songs. New songs get fresh random
+// ids, so a player's position doesn't carry over to the next game.
 async function clearSongs(store) {
-  const entries = await listJson(store, 'entries/');
-  await Promise.all(entries.map((e) => store.setJSON(entryKey(e.name), {
-    name: e.name,
-    url: null,
-    platform: null,
-    title: null,
-    artist: null,
-    image: null,
-    songId: randomBytes(4).toString('hex'),
-    createdAt: e.createdAt,
-  })));
+  const players = await loadPlayers(store);
+  await Promise.all(players.map((p) => savePlayer(store, { name: p.name, songs: [], createdAt: p.createdAt })));
 }
 
 const playlistKey = (id) => 'playlists/' + encodeURIComponent(id);
@@ -181,7 +245,7 @@ async function syncGamePlaylist(store, playlistId, spotifyApi) {
   const record = playlistId ? await store.get(playlistKey(playlistId), { type: 'json' }) : null;
   if (!record) return true;
   try {
-    await replacePlaylistSongs(store, record, await loadEntries(store), spotifyApi);
+    await replacePlaylistSongs(store, record, await loadSongs(store), spotifyApi);
     return true;
   } catch (err) {
     console.warn('playlist update failed', err?.message || err);
@@ -237,7 +301,7 @@ async function renderGamePdf(game, playlist, lang) {
 async function ensureArchived(store, mailer) {
   const meta = await getMeta(store);
   if (meta.status !== 'finished' || meta.archived) return;
-  const entries = await loadEntries(store);
+  const entries = await loadSongs(store);
   if (!entries.length) return;
   const game = {
     id: meta.gameId ?? newGameId(), // games started before the archive existed have no id
@@ -340,14 +404,27 @@ async function adminRenameGame(store, body) {
 
 // The site's language for people who haven't picked one themselves. The PDF,
 // the email and new playlists are written in it too.
-async function getDefaultLang(store) {
-  return (await store.get('settings', { type: 'json' }))?.defaultLang ?? 'he';
-}
+const getSettings = async (store) => ({ defaultLang: 'he', songsPerPlayer: 1, ...(await store.get('settings', { type: 'json' })) });
+const getDefaultLang = async (store) => (await getSettings(store)).defaultLang;
 
 async function adminSetDefaultLang(store, body) {
   const lang = body?.lang;
   if (lang !== 'he' && lang !== 'en') throw new HttpError(400, 'בחרו עברית או אנגלית.');
-  await store.setJSON('settings', { ...(await store.get('settings', { type: 'json' })), defaultLang: lang });
+  await store.setJSON('settings', { ...(await getSettings(store)), defaultLang: lang });
+  return { ok: true };
+}
+
+// Only while collecting songs, so the number always fits the game being played.
+async function adminSetSongsPerPlayer(store, body) {
+  const count = body?.count;
+  if (!Number.isInteger(count) || count < 1 || count > MAX_SONGS_PER_PLAYER) {
+    throw new HttpError(400, 'מספר השירים לכל שחקן לא תקין.');
+  }
+  if ((await getMeta(store)).status !== 'setup') throw new HttpError(409, 'אפשר לשנות את מספר השירים רק לפני תחילת החידון.');
+  const over = (await loadPlayers(store)).filter((p) => p.songs.length > count);
+  if (over.length && !body.dropExtra) throw new HttpError(409, 'יש שחקנים שכבר בחרו יותר שירים מזה.');
+  await store.setJSON('settings', { ...(await getSettings(store)), songsPerPlayer: count });
+  await Promise.all(over.map((p) => savePlayer(store, { ...p, songs: p.songs.slice(0, count) })));
   return { ok: true };
 }
 
@@ -406,7 +483,7 @@ async function adminCurrentPlaylist(store, spotifyApi) {
   if (!(await getSpotifyAuth(store))) {
     throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בלשונית ״פלייליסטים״ ונסו שוב.');
   }
-  const entries = await loadEntries(store);
+  const entries = await loadSongs(store);
   if (!(await spotifyTrackUris(entries, spotifyApi)).length) {
     throw new HttpError(400, 'אין במשחק הזה שירים מספוטיפיי, אז אי אפשר ליצור לו פלייליסט.');
   }
@@ -435,31 +512,28 @@ async function adminDeleteGame(store, body) {
   return { ok: true };
 }
 
-function scoreRow(entries, row) {
+// A guess names a person, not one of their songs in particular, so the order
+// in which someone added their songs never matters.
+function scoreRow(songs, row) {
   const me = nameKey(row.name);
-  let score = 0;
-  let total = 0;
-  const review = entries.map((e) => {
-    const own = nameKey(e.name) === me;
-    const guess = own ? e.name : row.guesses?.[e.songId] ?? null;
-    const correct = own ? null : guess !== null && nameKey(guess) === nameKey(e.name);
-    if (!own) {
-      total += 1;
-      if (correct) score += 1;
-    }
-    return { ...publicSong(e), own, guess, answer: e.name, correct };
+  const review = songs.map((s) => {
+    const own = nameKey(s.name) === me;
+    const guess = own ? s.name : row.guesses?.[s.songId] ?? null;
+    const correct = own ? null : guess !== null && nameKey(guess) === nameKey(s.name);
+    return { ...publicSong(s), own, guess, answer: s.name, correct };
   });
-  return { score, total, review };
+  return { score: review.filter((s) => s.correct).length, total: review.filter((s) => !s.own).length, review };
 }
 
-async function buildLeaderboard(store, entries) {
+async function buildLeaderboard(store, players) {
+  const songs = songsOf(players);
   const rows = await listJson(store, 'guesses/');
   const byRow = new Map(rows.map((r) => [nameKey(r.name), r]));
-  return entries
+  return players
     .map((e) => {
       const row = byRow.get(nameKey(e.name));
       if (!row) return { name: e.name, submitted: false, score: null, total: null };
-      const { score, total } = scoreRow(entries, row);
+      const { score, total } = scoreRow(songs, row);
       return { name: e.name, submitted: true, score, total };
     })
     .sort((a, b) => {
@@ -499,19 +573,23 @@ async function login(store, body) {
 
 async function playerView(store, body, meta) {
   const name = cleanName(body?.name);
-  const entries = await loadEntries(store);
-  const me = findEntry(entries, name);
-  const players = entries.map((e) => e.name).sort(byName);
+  const everyone = await loadPlayers(store);
+  const me = findPlayer(everyone, name);
+  const players = everyone.map((p) => p.name).sort(byName);
+  const { songsPerPlayer } = await getSettings(store);
 
   if (meta.status === 'setup') {
     return {
       status: 'setup',
       name: me?.name ?? name,
       registered: !!me,
-      url: me?.url ?? null,
-      title: me?.title ?? null,
-      artist: me?.artist ?? null,
-      image: me?.image ?? null,
+      songsPerPlayer,
+      // for pages opened before players could have several songs
+      url: me?.songs[0]?.url ?? null,
+      title: me?.songs[0]?.title ?? null,
+      artist: me?.songs[0]?.artist ?? null,
+      image: me?.songs[0]?.image ?? null,
+      mySongs: (me?.songs ?? []).map(({ url, title, artist, image }) => ({ url, title, artist, image })),
       players,
     };
   }
@@ -527,16 +605,18 @@ async function playerView(store, body, meta) {
       status: 'live',
       name: me.name,
       submitted: false,
-      mySongId: me.songId,
-      songs: entries.map(publicSong),
+      songsPerPlayer,
+      mySongId: me.songs[0]?.songId, // for pages opened before players could have several songs
+      mySongIds: me.songs.map((s) => s.songId),
+      songs: songsOf(everyone).map(publicSong),
       players: players.filter((p) => nameKey(p) !== nameKey(me.name)),
       playlist,
     };
   }
   // finished
-  const leaderboard = await buildLeaderboard(store, entries);
+  const leaderboard = await buildLeaderboard(store, everyone);
   if (!row) return { status: 'finished', name: me.name, submitted: false, leaderboard, playlist };
-  const { score, total, review } = scoreRow(entries, row);
+  const { score, total, review } = scoreRow(songsOf(everyone), row);
   return { status: 'finished', name: me.name, submitted: true, score, total, review, leaderboard, playlist };
 }
 
@@ -544,32 +624,29 @@ async function join(store, body, fetchMeta, spotifyApi) {
   const name = cleanName(body?.name);
   const meta = await getMeta(store);
   if (meta.status !== 'setup') throw new HttpError(409, 'איסוף השירים סגור. בקשו מהמנחה להוסיף אתכם.');
-  const entries = await loadEntries(store);
-  const existing = findEntry(entries, name);
-  if (!existing && entries.length >= MAX_PLAYERS) throw new HttpError(409, 'המשחק הזה מלא.');
-  const { url, platform } = await readSongUrl(body?.url, existing, spotifyApi);
-  const hadSongBefore = !!existing?.url;
-  const info = existing?.url === url && hasMeta(existing) ? existing : await fetchMeta(url, platform);
+  const players = await loadPlayers(store);
+  const existing = findPlayer(players, name);
+  if (!existing && players.length >= MAX_PLAYERS) throw new HttpError(409, 'המשחק הזה מלא.');
+  const { songsPerPlayer } = await getSettings(store);
+  const songs = await readSongs(linksIn(body), existing, players, songsPerPlayer, fetchMeta, spotifyApi);
+  if (!songs.length) throw new HttpError(400, 'בחרו לפחות שיר אחד.');
   const savedName = existing?.name ?? name;
-  await store.setJSON(entryKey(savedName), {
+  await savePlayer(store, {
     name: savedName,
-    url,
-    platform,
-    title: info?.title ?? null,
-    artist: info?.artist ?? null,
-    image: info?.image ?? null,
-    songId: existing?.songId ?? randomBytes(4).toString('hex'),
+    songs,
     createdAt: existing?.createdAt ?? Date.now(),
+    selfAdded: existing ? existing.selfAdded : true,
   });
 
   // Auto-start: only when a player who was already on the list just added
-  // their missing song, and that was the last one the game needed. People who
-  // add themselves never trigger it, since more may still be on their way; the
-  // host starts those games. Admin-side entry edits never trigger it either.
-  if (existing && !hadSongBefore) {
-    const updatedEntries = await loadEntries(store);
-    const readyToStart = updatedEntries.length >= MIN_PLAYERS && updatedEntries.every((e) => !!e.url);
-    if (readyToStart) await startGame(store, updatedEntries, spotifyApi);
+  // their missing songs, and those were the last ones the game needed. People
+  // who add themselves never trigger it, since more may still be on their way;
+  // the host starts those games. Admin-side entry edits never trigger it either.
+  if (existing && !existing.selfAdded && existing.songs.length < songsPerPlayer) {
+    const updated = await loadPlayers(store);
+    const readyToStart = updated.length >= MIN_PLAYERS && updated.every((p) => p.songs.length >= songsPerPlayer)
+      && !sharedSong(songsOf(updated));
+    if (readyToStart) await startGame(store, songsOf(updated), spotifyApi);
   }
   return { ok: true, name: savedName };
 }
@@ -577,8 +654,8 @@ async function join(store, body, fetchMeta, spotifyApi) {
 async function submit(store, body, mailer) {
   const meta = await getMeta(store);
   if (meta.status !== 'live') throw new HttpError(409, 'החידון לא פתוח לתשובות כרגע.');
-  const entries = await loadEntries(store);
-  const me = findEntry(entries, body?.name);
+  const players = await loadPlayers(store);
+  const me = findPlayer(players, body?.name);
   if (!me) throw new HttpError(404, 'לא מצאנו את השם הזה.');
   if (await store.get(guessKey(me.name), { type: 'json' })) {
     throw new HttpError(409, 'כבר הגשתם את התשובות שלכם.');
@@ -586,15 +663,16 @@ async function submit(store, body, mailer) {
   const raw = body?.guesses;
   if (!raw || typeof raw !== 'object') throw new HttpError(400, 'התאימו כל שיר לפני ההגשה.');
 
-  const others = entries.filter((e) => e !== me);
-  const canonical = new Map(others.map((e) => [nameKey(e.name), e.name]));
-  const used = new Set();
+  const { songsPerPlayer } = await getSettings(store);
+  const others = players.filter((p) => p !== me);
+  const canonical = new Map(others.map((p) => [nameKey(p.name), p.name]));
+  const used = new Map();
   const guesses = {};
-  for (const song of others) {
+  for (const song of songsOf(others)) {
     const picked = canonical.get(nameKey(raw[song.songId]));
     if (!picked) throw new HttpError(400, 'התאימו כל שיר לפני ההגשה.');
-    if (used.has(picked)) throw new HttpError(400, 'כל שחקן יכול להיות מותאם לשיר אחד בלבד.');
-    used.add(picked);
+    used.set(picked, (used.get(picked) ?? 0) + 1);
+    if (used.get(picked) > songsPerPlayer) throw new HttpError(400, 'התאמתם שחקן אחד ליותר מדי שירים.');
     guesses[song.songId] = picked;
   }
 
@@ -604,7 +682,7 @@ async function submit(store, body, mailer) {
   // Auto-finish once every player has locked in their answers.
   const submitted = new Set(priorRows.map((r) => nameKey(r.name)));
   submitted.add(nameKey(me.name));
-  if (entries.every((e) => submitted.has(nameKey(e.name)))) {
+  if (players.every((p) => submitted.has(nameKey(p.name)))) {
     await finishGame(store, meta, mailer);
   }
   return { ok: true };
@@ -626,17 +704,24 @@ function requireAdmin(code, secret) {
 
 async function adminOverview(store) {
   const meta = await getMeta(store);
-  const entries = await loadEntries(store);
+  const players = await loadPlayers(store);
+  const songs = songsOf(players);
+  const { defaultLang, songsPerPlayer } = await getSettings(store);
   const rows = await listJson(store, 'guesses/');
   return {
     status: meta.status,
     gameName: meta.gameName ?? null,
     playlist: await currentPlaylistInfo(store, meta),
-    defaultLang: await getDefaultLang(store),
+    defaultLang,
+    songsPerPlayer,
+    maxSongsPerPlayer: MAX_SONGS_PER_PLAYER,
     minPlayers: MIN_PLAYERS,
-    entries: entries.map((e) => ({ ...publicSong(e), name: e.name })),
+    players: players.map((p) => ({
+      name: p.name,
+      songs: p.songs.map(({ songId }) => publicSong(songs.find((s) => s.songId === songId))),
+    })),
     submissions: rows.map((r) => {
-      const { score, total } = scoreRow(entries, r);
+      const { score, total } = scoreRow(songs, r);
       return { name: r.name, guesses: r.guesses, score, total, submittedAt: r.submittedAt };
     }),
   };
@@ -646,62 +731,47 @@ async function adminSaveEntry(store, body, fetchMeta, spotifyApi) {
   const meta = await getMeta(store);
   if (meta.status !== 'setup') throw new HttpError(409, 'אפשר לערוך שירים רק לפני תחילת החידון.');
   const name = cleanName(body?.name);
-  const entries = await loadEntries(store);
-  const old = body?.oldName ? findEntry(entries, body.oldName) : null;
+  const players = await loadPlayers(store);
+  const old = body?.oldName ? findPlayer(players, body.oldName) : null;
   if (body?.oldName && !old) throw new HttpError(404, 'השחקן הזה כבר לא קיים.');
-  const clash = findEntry(entries, name);
+  const clash = findPlayer(players, name);
   if (clash && clash !== old) throw new HttpError(409, 'השם הזה כבר קיים ברשימה.');
-  if (!old && entries.length >= MAX_PLAYERS) throw new HttpError(409, 'המשחק הזה מלא.');
+  if (!old && players.length >= MAX_PLAYERS) throw new HttpError(409, 'המשחק הזה מלא.');
 
-  const base = old;
-  // Only the host can leave the song out: a player who hasn't picked one yet.
-  const { url, platform } = String(body?.url ?? '').trim()
-    ? await readSongUrl(body.url, base, spotifyApi)
-    : { url: null, platform: null };
-  const info = !url ? null : base?.url === url && hasMeta(base) ? base : await fetchMeta(url, platform);
+  // Unlike players, the host can save someone without any song yet.
+  const { songsPerPlayer } = await getSettings(store);
+  const songs = await readSongs(linksIn(body), old, players, songsPerPlayer, fetchMeta, spotifyApi);
   if (old && entryKey(old.name) !== entryKey(name)) await store.delete(entryKey(old.name));
-  await store.setJSON(entryKey(name), {
-    name,
-    url,
-    platform,
-    title: info?.title ?? null,
-    artist: info?.artist ?? null,
-    image: info?.image ?? null,
-    songId: base?.songId ?? randomBytes(4).toString('hex'),
-    createdAt: base?.createdAt ?? Date.now(),
-  });
+  await savePlayer(store, { name, songs, createdAt: old?.createdAt ?? Date.now(), selfAdded: old?.selfAdded });
   return { ok: true };
 }
 
-// Swaps one player's song while the quiz is running (or reopened). The song id
-// stays, so answers and track numbers are untouched.
+// Swaps a player's songs while the quiz is running (or reopened). The links are
+// in the order of their songs, and a blank one keeps that song. Song ids stay,
+// so answers and track numbers are untouched.
 async function adminChangeSong(store, body, fetchMeta, spotifyApi) {
   const meta = await getMeta(store);
   if (meta.status !== 'live') throw new HttpError(409, 'אפשר להחליף שיר כך רק כשהחידון פעיל.');
-  const entry = findEntry(await loadEntries(store), body?.name);
-  if (!entry) throw new HttpError(404, 'השחקן הזה כבר לא קיים.');
-  const { url, platform } = await readSongUrl(body?.url, entry, spotifyApi);
-  if (entry.url === url && hasMeta(entry)) return { ok: true, playlistUpdated: true };
+  const players = await loadPlayers(store);
+  const player = findPlayer(players, body?.name);
+  if (!player) throw new HttpError(404, 'השחקן הזה כבר לא קיים.');
+  const urls = linksIn(body);
+  if (!urls.some((u) => String(u ?? '').trim())) throw new HttpError(400, 'בחרו לפחות שיר אחד.');
+  const links = await Promise.all(player.songs.map((song, i) =>
+    (String(urls[i] ?? '').trim() ? readSongUrl(urls[i], player.songs, spotifyApi) : song)));
+  refuseRepeats(links, player.songs, songsOf(players.filter((p) => p !== player)));
+  if (links.every((link, i) => link.url === player.songs[i].url && hasMeta(player.songs[i]))) return { ok: true, playlistUpdated: true };
 
-  const info = await fetchMeta(url, platform);
-  const { n, ...stored } = entry;
-  await store.setJSON(entryKey(entry.name), {
-    ...stored,
-    url,
-    platform,
-    title: info?.title ?? null,
-    artist: info?.artist ?? null,
-    image: info?.image ?? null,
-  });
+  const songs = await Promise.all(links.map((link, i) => describeSong(link, player.songs[i], fetchMeta)));
+  await savePlayer(store, { ...player, songs });
   return { ok: true, playlistUpdated: await syncGamePlaylist(store, meta.playlistId, spotifyApi) };
 }
 
 async function adminDeleteEntry(store, body) {
   const meta = await getMeta(store);
   if (meta.status !== 'setup') throw new HttpError(409, 'אפשר להסיר שחקנים רק לפני תחילת החידון.');
-  const entries = await loadEntries(store);
-  const e = findEntry(entries, body?.name);
-  if (e) await store.delete(entryKey(e.name));
+  const player = findPlayer(await loadPlayers(store), body?.name);
+  if (player) await store.delete(entryKey(player.name));
   return { ok: true };
 }
 
@@ -710,14 +780,17 @@ async function adminSetStatus(store, body, spotifyApi, mailer) {
   const meta = await getMeta(store);
   const from = meta.status;
   if (next === 'live' && from === 'setup') {
-    const entries = await loadEntries(store);
-    if (entries.length < MIN_PLAYERS) {
+    const players = await loadPlayers(store);
+    if (players.length < MIN_PLAYERS) {
       throw new HttpError(400, `הוסיפו לפחות ${MIN_PLAYERS} שחקנים לפני ההתחלה.`);
     }
-    if (entries.some((e) => !e.url)) {
-      throw new HttpError(400, 'לכל השחקנים צריך להיות שיר לפני שמתחילים. השלימו או הוסיפו קישורים לשחקנים שחסר להם.');
+    const { songsPerPlayer } = await getSettings(store);
+    if (players.some((p) => p.songs.length < songsPerPlayer)) {
+      throw new HttpError(400, 'לחלק מהשחקנים עדיין חסרים שירים. השלימו אותם לפני שמתחילים.');
     }
-    await startGame(store, entries, spotifyApi);
+    const shared = sharedSong(songsOf(players));
+    if (shared) throw new HttpError(409, `אותו שיר נבחר על ידי ${shared[0]} וגם על ידי ${shared[1]}. החליפו אותו אצל אחד מהם.`);
+    await startGame(store, songsOf(players), spotifyApi);
     return { ok: true, status: next };
   }
   if (next === 'live' && from === 'finished') {
@@ -883,6 +956,7 @@ export async function handle(
       case 'GET /spotify/callback': return redirect(await spotifyCallback(store, query, origin, spotifyApi));
       case 'GET /admin/overview': return ok(await adminOverview(store));
       case 'POST /admin/game-name': return ok(await adminNameCurrentGame(store, body));
+      case 'POST /admin/songs-per-player': return ok(await adminSetSongsPerPlayer(store, body));
       case 'POST /admin/default-language': return ok(await adminSetDefaultLang(store, body));
       case 'POST /admin/game-playlist': return ok(await adminCurrentPlaylist(store, spotifyApi));
       case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta, spotifyApi));

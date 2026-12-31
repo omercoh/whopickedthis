@@ -77,12 +77,15 @@ async function seededGameViaAdmin() {
   return c;
 }
 
+// The host's overview as a flat list of songs with who picked them.
+const songsIn = (o) => o.players.flatMap((p) => p.songs.map((s) => ({ ...s, name: p.name }))).sort((a, b) => a.n - b.n);
+
 // Build a complete set of guesses for `name`; `pick(song, correctOwner, others)` decides each answer.
 async function answers(c, name, mode) {
   const me = (await c.post('/login', { name })).data;
-  const truth = (await c.admin('GET', '/overview')).data.entries;
+  const truth = songsIn((await c.admin('GET', '/overview')).data);
   const ownerOf = Object.fromEntries(truth.map((e) => [e.id, e.name]));
-  const songs = me.songs.filter((s) => s.id !== me.mySongId);
+  const songs = me.songs.filter((s) => s.id !== me.mySongIds[0]);
   const guesses = {};
   if (mode === 'right') {
     songs.forEach((s) => (guesses[s.id] = ownerOf[s.id]));
@@ -128,6 +131,97 @@ test('the playlist, email and PDF follow the default language', async () => {
   }
 });
 
+const overview = async (c) => (await c.admin('GET', '/overview')).data;
+
+test('several songs per player: any order of the same names is right', async () => {
+  const store = memoryStore();
+  const c = client(store);
+  for (const count of [0, 6, 1.5, '2', null]) assert.equal((await c.admin('POST', '/songs-per-player', { count })).status, 400);
+  assert.equal((await c.admin('POST', '/songs-per-player', { count: 2 })).status, 200);
+  await c.admin('POST', '/default-language', { lang: 'en' });
+  assert.equal((await overview(c)).songsPerPlayer, 2); // the two settings don't overwrite each other
+  for (const name of ['Ana', 'Ben', 'Omer']) await c.admin('POST', '/entry', { name });
+
+  assert.equal((await c.post('/join', { name: 'Ana', urls: [SP('a1'), SP('a2'), SP('a3')] })).status, 400);
+  await c.post('/join', { name: 'Ana', urls: [SP('a1'), ''] });
+  assert.equal((await c.post('/login', { name: 'Ana' })).data.mySongs.length, 1);
+  await c.post('/join', { name: 'Ben', urls: [SP('b1'), SP('b2')] });
+  await c.post('/join', { name: 'Omer', urls: [SP('o1'), SP('o2')] });
+  assert.equal((await c.admin('POST', '/status', { status: 'live' })).status, 400); // Ana has one of two
+  await c.post('/join', { name: 'Ana', urls: [SP('a1'), SP('a2')] });
+  assert.equal((await c.get('/status')).data.status, 'live'); // that was the last missing song
+
+  const me = (await c.post('/login', { name: 'Ana' })).data;
+  assert.equal(me.mySongIds.length, 2);
+  const theirs = songsIn(await overview(c)).filter((s) => s.name !== 'Ana');
+  const guess = (names) => Object.fromEntries(theirs.map((s, i) => [s.id, names[i]]));
+  assert.equal((await c.post('/submit', { name: 'Ana', guesses: guess(['Omer', 'Omer', 'Omer', 'Ben']) })).status, 400);
+  // the order of a player's stored songs has no effect on the score
+  const omer = await store.get('entries/omer', { type: 'json' });
+  await store.setJSON('entries/omer', { ...omer, songs: [...omer.songs].reverse() });
+  assert.equal((await c.post('/submit', { name: 'Ana', guesses: guess(theirs.map((s) => s.name)) })).status, 200);
+  const [row] = (await overview(c)).submissions;
+  assert.deepEqual([row.score, row.total], [4, 4]);
+
+  assert.equal((await c.admin('POST', '/songs-per-player', { count: 1 })).status, 409); // not mid-game
+
+  // swapping one of two songs: blank keeps the other
+  assert.equal((await c.admin('POST', '/entry/song', { name: 'Ben', urls: ['', SP('new')] })).status, 200);
+  assert.deepEqual((await overview(c)).players.find((p) => p.name === 'Ben').songs.map((s) => s.url), [SP('b1'), SP('new')]);
+  await c.admin('POST', '/status', { status: 'finished' });
+  assert.equal((await archive(c))[0].songs.length, 6);
+  assert.equal((await c.post('/login', { name: 'Ana' })).data.score, 4);
+});
+
+test('lowering the number of songs drops the extra ones only when told to', async () => {
+  const c = client(memoryStore());
+  await c.admin('POST', '/songs-per-player', { count: 3 });
+  await c.post('/join', { name: 'Ana', urls: [SP('1'), SP('2'), SP('3')] });
+  assert.equal((await c.admin('POST', '/songs-per-player', { count: 1 })).status, 409);
+  assert.equal((await overview(c)).players[0].songs.length, 3);
+  assert.equal((await c.admin('POST', '/songs-per-player', { count: 1, dropExtra: true })).status, 200);
+  assert.deepEqual((await overview(c)).players[0].songs.map((s) => s.url), [SP('1')]);
+});
+
+test('someone who joined by themselves never starts the game by adding their missing songs', async () => {
+  const c = client(memoryStore());
+  await c.admin('POST', '/songs-per-player', { count: 2 });
+  await c.post('/join', { name: 'Ana', urls: [SP('a1')] });
+  for (const n of ['Ben', 'Cy']) await c.post('/join', { name: n, urls: [SP(n + 1), SP(n + 2)] });
+  await c.post('/join', { name: 'Ana', urls: [SP('a1'), SP('a2')] });
+  assert.equal((await c.get('/status')).data.status, 'setup');
+});
+
+test('a song can be in the game only once', async () => {
+  const store = memoryStore();
+  const c = client(store, stubMeta, stubSearch, fakeSpotifyApi());
+  await c.post('/join', { name: 'Ana', url: SP('x') });
+  // the same song through another form of its link; the message doesn't say who has it
+  for (const res of [await c.post('/join', { name: 'Ben', url: `${SP('x')}?si=1` }), await c.admin('POST', '/entry', { name: 'Ben', url: SP('x') })]) {
+    assert.equal(res.status, 409);
+    assert.match(res.data.error, /^השיר הזה כבר נבחר/);
+    assert.doesNotMatch(res.data.error, /Ana/);
+  }
+  assert.equal((await c.post('/join', { name: 'Ana', url: SP('x') })).status, 200); // saving your own again
+  assert.equal((await c.post('/join', { name: 'Ben', url: SP('y') })).status, 200);
+  await c.admin('POST', '/songs-per-player', { count: 2 });
+  assert.equal((await c.post('/join', { name: 'Ben', urls: [SP('y'), SP('y')] })).status, 400);
+  assert.match((await c.post('/join', { name: 'Ben', urls: ['', SP('x')] })).data.error, /^שיר 2 כבר נבחר/);
+  assert.equal((await c.post('/join', { name: 'Ben', urls: [SP('z'), SP('y')] })).status, 200); // reordering is fine
+
+  // saved at the same moment: caught before the quiz starts
+  await c.admin('POST', '/songs-per-player', { count: 1, dropExtra: true });
+  await c.post('/join', { name: 'Cy', url: SP('c') });
+  const cy = await store.get('entries/cy', { type: 'json' });
+  await store.setJSON('entries/cy', { ...cy, songs: [{ ...cy.songs[0], url: SP('x') }] });
+  const start = await c.admin('POST', '/status', { status: 'live' });
+  assert.equal(start.status, 409);
+  assert.match(start.data.error, /Ana.*Cy|Cy.*Ana/);
+  await c.post('/join', { name: 'Cy', url: SP('c') });
+  assert.equal((await c.admin('POST', '/status', { status: 'live' })).status, 200);
+  assert.equal((await c.admin('POST', '/entry/song', { name: 'Cy', url: SP('x') })).status, 409);
+});
+
 test('join validates names and links', async () => {
   const c = client(memoryStore());
   assert.equal((await c.post('/join', { name: '', url: SP('x') })).status, 400);
@@ -140,12 +234,13 @@ test('join validates names and links', async () => {
 // Games from before YouTube links were dropped can still hold them.
 async function oldYoutubeSong(store, name, url) {
   const key = 'entries/' + encodeURIComponent(name.toLowerCase());
-  await store.setJSON(key, { ...(await store.get(key, { type: 'json' })), url, platform: 'youtube' });
+  const { songs: [song], ...player } = await store.get(key, { type: 'json' });
+  await store.setJSON(key, { ...player, songs: [{ ...song, url, platform: 'youtube' }] });
 }
 
 test('only links to a song on Spotify are accepted, and are stored in one form', async () => {
   const c = client(memoryStore(), stubMeta, stubSearch, fakeSpotifyApi());
-  const saved = async () => (await c.admin('GET', '/overview')).data.entries[0].url;
+  const saved = async () => (await c.admin('GET', '/overview')).data.players[0].songs[0].url;
   for (const url of [YT('b'), 'https://youtu.be/abc', 'https://open.spotify.com/album/x', 'https://open.spotify.com/playlist/x', 'https://spotify.link/dead']) {
     assert.equal((await c.post('/join', { name: 'Ana', url })).status, 400, url);
     assert.equal((await c.admin('POST', '/entry', { name: 'Ana', url })).status, 400, url);
@@ -162,7 +257,7 @@ test('a song saved from YouTube earlier survives an unrelated edit', async () =>
   await c.admin('POST', '/entry', { name: 'Ana', url: SP('a') });
   await oldYoutubeSong(store, 'Ana', YT('old'));
   assert.equal((await c.admin('POST', '/entry', { name: 'Anna', oldName: 'Ana', url: YT('old') })).status, 200);
-  assert.equal((await c.admin('GET', '/overview')).data.entries[0].url, YT('old'));
+  assert.equal((await c.admin('GET', '/overview')).data.players[0].songs[0].url, YT('old'));
   assert.equal((await c.admin('POST', '/entry', { name: 'Anna', oldName: 'Anna', url: YT('new') })).status, 400);
 });
 
@@ -172,8 +267,8 @@ test('game playlist: short links saved earlier are followed to their song', asyn
   let added;
   const c = client(store, stubMeta, stubSearch, fakeSpotifyApi({ addTracks: async (_, id, uris) => { added = uris; } }));
   for (const n of ['Ana', 'Ben', 'Cy']) await c.admin('POST', '/entry', { name: n, url: SP(n) });
-  const ana = await store.get('entries/ana', { type: 'json' });
-  await store.setJSON('entries/ana', { ...ana, url: 'https://spotify.link/old' });
+  // the way a player was stored when everyone had exactly one song
+  await store.setJSON('entries/ana', { name: 'Ana', songId: 'aa', url: 'https://spotify.link/old', platform: 'spotify', title: null, artist: null, image: null, createdAt: 1 });
   await c.admin('POST', '/status', { status: 'live' });
   assert.deepEqual([...added].sort(), ['spotify:track:Ben', 'spotify:track:Cy', 'spotify:track:fromold']);
 });
@@ -185,8 +280,8 @@ test('song metadata is fetched on join and reused when the link is unchanged', a
   await c.post('/join', { name: 'Ana', url: SP('1') });
   assert.equal(calls, 1);
   let o = (await c.admin('GET', '/overview')).data;
-  assert.deepEqual([o.entries[0].title, o.entries[0].artist], ['Song', 'Artist']);
-  assert.equal(o.entries[0].image, 'https://img.example/a.jpg');
+  assert.deepEqual([o.players[0].songs[0].title, o.players[0].songs[0].artist], ['Song', 'Artist']);
+  assert.equal(o.players[0].songs[0].image, 'https://img.example/a.jpg');
 
   // same link again -> no re-fetch, metadata kept
   await c.post('/join', { name: 'Ana', url: SP('1') });
@@ -200,7 +295,7 @@ test('song metadata is fetched on join and reused when the link is unchanged', a
   const c2 = client(memoryStore(), async () => null);
   assert.equal((await c2.post('/join', { name: 'Ben', url: SP('x') })).status, 200);
   o = (await c2.admin('GET', '/overview')).data;
-  assert.deepEqual([o.entries[0].title, o.entries[0].artist], [null, null]);
+  assert.deepEqual([o.players[0].songs[0].title, o.players[0].songs[0].artist], [null, null]);
 
   // a failed lookup is retried on the next join/edit, even with the same link
   let attempt = 0;
@@ -208,11 +303,11 @@ test('song metadata is fetched on join and reused when the link is unchanged', a
   const c3 = client(memoryStore(), flaky);
   await c3.post('/join', { name: 'Cy', url: SP('y') });
   o = (await c3.admin('GET', '/overview')).data;
-  assert.deepEqual([o.entries[0].title, o.entries[0].artist], [null, null]);
+  assert.deepEqual([o.players[0].songs[0].title, o.players[0].songs[0].artist], [null, null]);
   await c3.post('/join', { name: 'Cy', url: SP('y') });
   assert.equal(attempt, 2);
   o = (await c3.admin('GET', '/overview')).data;
-  assert.deepEqual([o.entries[0].title, o.entries[0].artist], ['Song', 'Artist']);
+  assert.deepEqual([o.players[0].songs[0].title, o.players[0].songs[0].artist], ['Song', 'Artist']);
 });
 
 test('names are unique case-insensitively; rejoining updates the song', async () => {
@@ -220,9 +315,9 @@ test('names are unique case-insensitively; rejoining updates the song', async ()
   await c.post('/join', { name: 'Ana', url: SP('1') });
   await c.post('/join', { name: ' ana ', url: SP('2') });
   const o = await c.admin('GET', '/overview');
-  assert.equal(o.data.entries.length, 1);
-  assert.equal(o.data.entries[0].name, 'Ana');
-  assert.match(o.data.entries[0].url, /track\/2/);
+  assert.equal(o.data.players.length, 1);
+  assert.equal(o.data.players[0].name, 'Ana');
+  assert.match(o.data.players[0].songs[0].url, /track\/2/);
 });
 
 test('invisible bidi marks in a name (common on foreign-locale keyboards) do not block login', async () => {
@@ -257,18 +352,18 @@ test('host can add a player without a song link; they add it later, or the host 
   assert.equal((await c.admin('POST', '/entry', { name: 'Cy' })).status, 200); // no url at all
 
   let o = (await c.admin('GET', '/overview')).data;
-  const cy = o.entries.find((e) => e.name === 'Cy');
-  assert.deepEqual([cy.url, cy.platform, cy.title, cy.artist, cy.image], [null, null, null, null, null]);
+  const cy = o.players.find((e) => e.name === 'Cy');
+  assert.deepEqual(cy.songs, []);
 
   // enough players, but Cy still has no song -> can't start
-  assert.equal(o.entries.length, 3);
+  assert.equal(o.players.length, 3);
   let live = await c.admin('POST', '/status', { status: 'live' });
   assert.equal(live.status, 400);
 
   // Cy logs in themselves and sees they still need to add a song
   const cyLogin = (await c.post('/login', { name: 'Cy' })).data;
   assert.deepEqual(cyLogin, {
-    status: 'setup', name: 'Cy', registered: true, url: null, title: null, artist: null, image: null,
+    status: 'setup', name: 'Cy', registered: true, songsPerPlayer: 1, mySongs: [], url: null, title: null, artist: null, image: null,
     players: ['Ana', 'Ben', 'Cy'], gameName: null,
   });
 
@@ -385,7 +480,7 @@ test('full flow: submit, scoring, results only after finish', async () => {
 test('submit validation: incomplete, duplicate, self, unknown names', async () => {
   const c = await seededGame(); // auto-started once Dee (the 4th) joined
   const me = (await c.post('/login', { name: 'Ana' })).data;
-  const ids = me.songs.filter((s) => s.id !== me.mySongId).map((s) => s.id);
+  const ids = me.songs.filter((s) => s.id !== me.mySongIds[0]).map((s) => s.id);
   const bad = async (guesses) => (await c.post('/submit', { name: 'Ana', guesses })).status;
   assert.equal(await bad({}), 400);
   assert.equal(await bad({ [ids[0]]: 'Ben', [ids[1]]: 'Ben', [ids[2]]: 'Cy' }), 400); // duplicate
@@ -401,7 +496,7 @@ test('host can edit/rename/delete in setup only, and reset a submission while li
   assert.equal((await c.admin('POST', '/entry/delete', { name: 'Deedee' })).status, 200);
   assert.equal((await c.admin('POST', '/entry', { name: 'Eve', url: SP('e') })).status, 200);
   const o = (await c.admin('GET', '/overview')).data;
-  assert.deepEqual(o.entries.map((e) => e.name).sort(), ['Ana', 'Ben', 'Cy', 'Eve']);
+  assert.deepEqual(o.players.map((e) => e.name).sort(), ['Ana', 'Ben', 'Cy', 'Eve']);
 
   await c.admin('POST', '/status', { status: 'live' });
   assert.equal((await c.admin('POST', '/entry', { name: 'Zed', url: SP('z') })).status, 409);
@@ -418,17 +513,17 @@ test('back to setup clears answers and songs but keeps players; new game wipes e
   let o = (await c.admin('GET', '/overview')).data;
   assert.equal(o.status, 'setup');
   assert.equal(o.submissions.length, 0);
-  assert.deepEqual(o.entries.map((e) => e.name).sort(), ['Ana', 'Ben', 'Cy', 'Dee']);
-  assert.ok(o.entries.every((e) => !e.url && !e.title && !e.artist && !e.image));
+  assert.deepEqual(o.players.map((e) => e.name).sort(), ['Ana', 'Ben', 'Cy', 'Dee']);
+  assert.ok(o.players.every((p) => p.songs.length === 0));
   assert.equal((await c.admin('POST', '/status', { status: 'live' })).status, 400); // songs needed again
   for (const [i, name] of ['Ana', 'Ben', 'Cy', 'Dee'].entries()) {
     assert.equal((await c.get('/status')).data.status, 'setup');
-    await c.post('/join', { name, url: SP(`round2-${i}`) });
+    await c.post('/join', { name, url: SP(`round2x${i}`) });
   }
   assert.equal((await c.get('/status')).data.status, 'live'); // the last new song starts the next round
   await c.admin('POST', '/new-game', {});
   o = (await c.admin('GET', '/overview')).data;
-  assert.equal(o.entries.length, 0);
+  assert.equal(o.players.length, 0);
   assert.equal((await c.get('/status')).data.status, 'setup');
 });
 
@@ -699,7 +794,7 @@ test('archive: a finished game is saved without guesses or scores, and emailed a
   // they outlive the current game, and the next game gets its own entry
   await c.admin('POST', '/status', { status: 'setup' });
   assert.ok((await archive(c)).every((g) => g.songs.every((s) => s.url))); // reset leaves the archive alone
-  for (const name of ['Ana', 'Ben', 'נועה']) await c.post('/join', { name, url: SP(`next-${name.length}`) });
+  for (const [i, name] of ['Ana', 'Ben', 'נועה'].entries()) await c.post('/join', { name, url: SP(`next${i}`) });
   await c.admin('POST', '/status', { status: 'finished' });
   await c.admin('POST', '/new-game', {});
   assert.equal((await archive(c)).length, 3);
@@ -824,7 +919,7 @@ test('host can swap a song while live or reopened; answers stay and the playlist
   await connectSpotify(store);
   const c = await liveGame({ store, spotifyApi });
   const swap = (name, url) => c.admin('POST', '/entry/song', { name, url });
-  const entries = async () => (await c.admin('GET', '/overview')).data.entries;
+  const entries = async () => songsIn((await c.admin('GET', '/overview')).data);
   const before = await entries();
   await c.post('/submit', { name: 'Ana', guesses: await answers(c, 'Ana', 'right') });
 
