@@ -38,6 +38,8 @@ While the quiz is running, the host can still replace a player's song in the Pla
 
 ### Starting over
 
+If the quiz started too early, *Reopen sign-up* goes back to collecting songs so that more people can join. Players and songs stay; answers already sent are deleted. Starting again updates the same playlist.
+
 *Reset game* keeps the players but clears their songs and answers, so everyone picks a new song. *Remove all players* clears the players too. A finished game stays in the archive either way; one that hasn't ended is not saved.
 
 ### Game archive
