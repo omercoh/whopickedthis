@@ -78,6 +78,8 @@ a { color: inherit; }
 .lang-btn[aria-pressed=true] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
 .default-lang { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .lang-btn:hover { border-color: var(--ink); }
+.lang-btn:disabled { opacity: .5; cursor: default; }
+.count-btn { min-width: 40px; justify-content: center; padding: 6px 10px; }
 .flag { width: 28px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px var(--line); flex: none; }
 .linkbtn { background: none; border: 0; padding: 4px 0; font: inherit; color: var(--muted); text-decoration: underline; cursor: pointer; }
 
@@ -174,6 +176,7 @@ input:focus, select:focus { border-color: var(--cobalt); }
 .song-link-fallback { margin-top: 8px; }
 .song-link-fallback summary { cursor: pointer; color: var(--muted); font-size: .9rem; font-weight: 700; }
 .song-link-fallback input { margin-top: 8px; }
+.song-boxes { display: grid; gap: 18px; min-width: 0; }
 
 .submitbar { position: sticky; bottom: 0; z-index: 2; background: var(--paper); border-top: 2px solid var(--ink); padding: 12px 16px 14px; margin: 0 -16px; }
 .progress { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 12px; }
@@ -326,7 +329,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   const EN = {
     'מי בחר את זה?': 'Who picked this?',
     'מי בחר את השיר הזה?': 'Who picked this song?',
-    'כל אחד בחר בסתר שיר אחד. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.': 'Everyone secretly picked one song. Listen to them all, then match each song to the person who picked it.',
+    'כולם בחרו שירים בסתר. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.': 'Everyone secretly picked songs. Listen to them all, then match each song to the person who picked it.',
     'השם שלך': 'Your name',
     'המשך': 'Continue',
     'כניסת מנחה': 'Host login',
@@ -356,6 +359,19 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'עדכון השיר שלי': 'Update my song',
     'שמירת השיר שלי': 'Save my song',
     'השיר נשמר': 'Song saved',
+    'שיר {0}': 'Song {0}',
+    'היי {0}, נשאר רק להוסיף שירים': 'Hi {0}, just add your songs',
+    'היי {0}, הוסיפו את השירים שלכם': 'Hi {0}, add your songs',
+    'היי {0}, בחרתם {1} מתוך {2} שירים': 'Hi {0}, you\'ve picked {1} of {2} songs',
+    'השירים שלך:': 'Your songs:',
+    'בחרו {0} שירים שהאחרים אולי לא ינחשו ששייכים לכם, וחפשו אותם לפי שם.': 'Pick {0} songs the others might not guess are yours, and search for them by name.',
+    'המנחה כבר רשם אתכם למשחק. בחרו {0} שירים שהאחרים אולי לא ינחשו ששייכים לכם, וחפשו אותם לפי שם.': 'The host already added you to the game. Pick {0} songs the others might not guess are yours, and search for them by name.',
+    'עדכון השירים שלי': 'Update my songs',
+    'שמירת השירים שלי': 'Save my songs',
+    'השירים נשמרו': 'Songs saved',
+    'נשמר. נשאר לבחור עוד {0}.': 'Saved. Songs left to pick: {0}.',
+    'הוספת השירים שלך': 'Add your songs',
+    'חיפשתם שיר בלי לבחור אותו. בחרו שיר מהתוצאות, או הדביקו קישור.': 'You searched for a song without choosing it. Choose one from the results, or paste a link.',
     'הוספת השיר שלך': 'Add your song',
     'מי כבר הצטרף': 'Who has joined',
     'אף אחד עדיין': 'No one yet',
@@ -370,6 +386,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'התאמת השירים': 'Match the songs',
     'התאימו כל שיר': 'Match every song',
     'הקישו ▶ כדי לשמוע קטע מכל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.': 'Tap ▶ to hear part of a song, then choose who picked it. Each person goes with only one song, and yours is already marked.',
+    'הקישו ▶ כדי לשמוע קטע מכל שיר, ואז בחרו מי בחר אותו. כל אדם בחר {0} שירים, הסדר ביניהם לא משנה, והשירים שלכם כבר סומנו.': 'Tap ▶ to hear part of a song, then choose who picked it. Each person picked {0} songs, in no particular order, and yours are already marked.',
     'בחרת בשיר הזה. דלגו עליו.': 'You picked this one. Skip it.',
     'מי בחר את {0}?': 'Who picked {0}?',
     'בחרו אדם': 'Choose a person',
@@ -409,6 +426,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'הסרת כל השחקנים': 'Remove all players',
     'הוסיפו לפחות {0} שחקנים כדי להתחיל ({1} עד כה).': 'Add at least {0} players to start ({1} so far).',
     '{0} שחקנים עדיין לא הוסיפו שיר. אי אפשר להתחיל עד שלכולם יהיה שיר.': 'Players still without a song: {0}. Everyone needs a song before you can start.',
+    '{0} שחקנים עדיין לא בחרו את כל {1} השירים שלהם. אי אפשר להתחיל עד שכולם יסיימו.': 'Players who haven\'t picked all {1} songs yet: {0}. Everyone needs to finish before you can start.',
     '{0} שחקנים מוכנים.': 'Players ready: {0}.',
     '{0} מתוך {1} שחקנים הגישו תשובות.': '{0} of {1} players have sent answers.',
     '{0} מתוך {1} שחקנים הגישו תשובות. כל אחד יכול עכשיו לראות את טבלת התוצאות.': '{0} of {1} players sent answers. Everyone can now see the leaderboard.',
@@ -433,21 +451,24 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'הסתרת התשובות': 'Hide answers',
     'הצגת התשובות (ספוילר)': 'Show answers (spoiler)',
     'עדיין לא הוסיף/ה שיר': 'No song yet',
+    '{0} מתוך {1} שירים': '{0} of {1} songs',
+    'שירים מס׳ {0}': 'Songs {0}',
+    'שיר {0} (אפשר גם מאוחר יותר)': 'Song {0} (can be added later)',
+    'במקום שיר {0} (מוסתר)': 'Instead of song {0} (hidden)',
+    'מה שתשאירו ריק לא ישתנה. כדי לראות איזה שיר הוא איזה, הציגו קודם את התשובות.': 'Anything you leave empty stays as it is. To see which song is which, show the answers first.',
     'שם השחקן': 'Player name',
     'שיר (אפשר גם מאוחר יותר)': 'Song (can be added later)',
-    'או הדביקו קישור ישירות': 'Or paste a link',
     'הוספת שחקן': 'Add player',
     'אפשר להחליף שיר גם בזמן שהחידון פעיל. תשובות שכבר הוגשו נשמרות.': 'You can replace a song while the quiz is running. Answers already sent are kept.',
     'המשחק הסתיים והשירים נעולים. כדי להחליף שיר, פתחו מחדש את החידון.': 'The game is over and the songs are locked. To replace one, reopen the quiz.',
     'שיר חדש (השיר הנוכחי מוסתר)': 'New song (the current one is hidden)',
     'שיר': 'Song',
-    '(לא חובה)': '(optional)',
     'עריכה': 'Edit',
     'הסרה': 'Remove',
     'החלפת שיר': 'Replace song',
     'הוסיף/ה שיר': 'Song added',
     'שירים שנוספו: {0}. הם מוסתרים.': 'Songs added: {0}. They are hidden.',
-    'שירים שנוספו: {0}. אפשר יהיה להציג אותם כשיהיו יותר מ-{1}, כדי שלא יהיה ברור מי בחר מה.': 'Songs added: {0}. You can show them once there are more than {1}, so it isn\'t obvious who picked what.',
+    'שירים שנוספו: {0}. אפשר יהיה להציג אותם כשיותר מ-{1} שחקנים יוסיפו שירים, כדי שלא יהיה ברור מי בחר מה.': 'Songs added: {0}. You can show them once more than {1} players have added songs, so it isn\'t obvious who picked what.',
     'שחקנים': 'Players',
     'שירים': 'Songs',
     'הסתרת השירים': 'Hide songs',
@@ -492,7 +513,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'קישור השחקנים הועתק': 'Player link copied',
     'העתיקו את קישור השחקנים הזה:': 'Copy this player link:',
     'להסיר את {0}?': 'Remove {0}?',
-    'השיר שלו/שלה יוסר מהמשחק.': 'Their song will be removed from the game.',
+    'הבחירות שלו/שלה יוסרו מהמשחק.': 'What they picked will be removed from the game.',
     'הוסר': 'Removed',
     'לאפס את התשובות של {0}?': 'Reset {0}\'s answers?',
     'הם יוכלו להגיש שוב כל עוד החידון פעיל.': 'They can send new ones while the quiz is running.',
@@ -501,7 +522,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     '{0} שחקנים עדיין לא הגישו תשובות. הם לא יראו ניקוד. כל השאר יראו את התוצאות שלהם מיד.': 'Players who haven\'t sent answers: {0}. They won\'t get a score. Everyone else sees their results right away.',
     'כולם יראו את התוצאות שלהם מיד.': 'Everyone sees their results right away.',
     'לאפס את המשחק?': 'Reset the game?',
-    'זה מוחק את כל השירים והתשובות. השחקנים יישארו, וכל אחד יבחר שיר חדש.': 'This deletes all songs and answers. The players stay, and each one picks a new song.',
+    'זה מוחק את כל השירים והתשובות. השחקנים יישארו, וכל אחד יבחר מחדש.': 'This deletes all songs and answers. The players stay, and everyone picks again.',
     'להסיר את כל השחקנים?': 'Remove all players?',
     'זה מוחק את כל השחקנים, השירים והתשובות ומתחיל מאפס. אי אפשר לבטל את זה.': 'This deletes all players, songs and answers and starts over. It can\'t be undone.',
     'הסרת כולם': 'Remove everyone',
@@ -536,6 +557,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'שפת האתר כברירת מחדל': 'Default site language',
     'למי שעוד לא בחר שפה בעצמו, וגם לקובץ ה-PDF, למייל ולפלייליסטים חדשים.': 'For anyone who hasn\'t picked a language themselves, and for the PDF, the email and new playlists.',
     'שפת ברירת המחדל עודכנה': 'Default language updated',
+    'מספר השירים לכל שחקן': 'Songs per player',
+    'כמה שירים כל אחד בוחר למשחק.': 'How many songs each person picks for the game.',
+    'אפשר לשנות את זה רק לפני תחילת החידון.': 'This can be changed only before the quiz starts.',
+    'מספר השירים עודכן': 'Number of songs updated',
+    'להוריד ל-{0} לכל שחקן?': 'Lower it to {0} per player?',
+    'שחקנים שכבר בחרו יותר מזה: {0}. השירים האחרונים שהם הוסיפו יימחקו.': 'Players who already picked more: {0}. The last songs they added will be deleted.',
+    'שינוי ומחיקת השירים': 'Change and delete songs',
     '(שגיאה {0} מספוטיפיי)': '(Spotify error {0})',
     // Messages the server sends. The wording must match game.mjs and api.mjs.
     // server:start
@@ -554,7 +582,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'החידון לא פתוח לתשובות כרגע.': 'The quiz isn\'t open for answers right now.',
     'כבר הגשתם את התשובות שלכם.': 'You already sent your answers.',
     'התאימו כל שיר לפני ההגשה.': 'Match every song before sending.',
-    'כל שחקן יכול להיות מותאם לשיר אחד בלבד.': 'Each player can go with only one song.',
+    'התאמתם שחקן אחד ליותר מדי שירים.': 'You matched one player to too many songs.',
     'המשחק לא נמצא בארכיון.': 'That game isn\'t in the archive.',
     'שליחת מיילים לא מוגדרת. הוסיפו RESEND_API_KEY ו-ARCHIVE_EMAIL ב-Netlify ופרסמו מחדש.': 'Email isn\'t set up. Add RESEND_API_KEY and ARCHIVE_EMAIL in Netlify and redeploy.',
     'שליחת המייל נכשלה. נסו שוב, או הורידו את ה-PDF.': 'Sending the email failed. Try again, or download the PDF.',
@@ -575,7 +603,16 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'אפשר להחליף שיר כך רק כשהחידון פעיל.': 'You can replace a song this way only while the quiz is running.',
     'אפשר להסיר שחקנים רק לפני תחילת החידון.': 'Players can be removed only before the quiz starts.',
     'הוסיפו לפחות 3 שחקנים לפני ההתחלה.': 'Add at least 3 players before starting.',
-    'לכל השחקנים צריך להיות שיר לפני שמתחילים. השלימו או הוסיפו קישורים לשחקנים שחסר להם.': 'Every player needs a song before you start. Add songs for the players who are missing one.',
+    'לחלק מהשחקנים עדיין חסרים שירים. השלימו אותם לפני שמתחילים.': 'Some players are still missing songs. Add them before you start.',
+    'אותו שיר נבחר פעמיים. בחרו שיר אחר במקום אחד מהם.': 'The same song is there twice. Choose another one instead.',
+    'השיר הזה כבר נבחר על ידי שחקן אחר. בחרו שיר אחר במקומו.': 'Another player already picked this song. Choose a different one.',
+    'שיר {0} כבר נבחר על ידי שחקן אחר. בחרו שיר אחר במקומו.': 'Another player already picked song {0}. Choose a different one.',
+    'אותו שיר נבחר על ידי {0} וגם על ידי {1}. החליפו אותו אצל אחד מהם.': '{0} and {1} picked the same song. Replace it for one of them.',
+    'בחרתם יותר מדי שירים. רעננו את הדף ונסו שוב.': 'That\'s too many songs. Refresh the page and try again.',
+    'בחרו לפחות שיר אחד.': 'Choose at least one song.',
+    'מספר השירים לכל שחקן לא תקין.': 'That number of songs per player isn\'t allowed.',
+    'אפשר לשנות את מספר השירים רק לפני תחילת החידון.': 'The number of songs can be changed only before the quiz starts.',
+    'יש שחקנים שכבר בחרו יותר שירים מזה.': 'Some players already picked more songs than that.',
     'השינוי הזה לא אפשרי מהמצב הנוכחי.': 'That change isn\'t possible right now.',
     'אפשר לאפס תשובות רק כשהחידון פעיל.': 'Answers can be reset only while the quiz is running.',
     'לא ניתן לזהות את כתובת האתר.': 'We couldn\'t work out the site\'s address.',
@@ -601,7 +638,15 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     ((uiLang === 'en' && EN[he]) || he).replace(/\{(\d)\}/g, (_, i) => args[i]);
 
   // A server message in the page's language. It may end with Spotify's error code.
+  const SERVER_SLOTS = [
+    [/^שיר (\d+) כבר נבחר על ידי/, 'שיר {0} כבר נבחר על ידי שחקן אחר. בחרו שיר אחר במקומו.'],
+    [/^אותו שיר נבחר על ידי (.+) וגם על ידי (.+)\. החליפו/, 'אותו שיר נבחר על ידי {0} וגם על ידי {1}. החליפו אותו אצל אחד מהם.'],
+  ];
   function serverText(message) {
+    for (const [pattern, key] of SERVER_SLOTS) {
+      const found = String(message).match(pattern);
+      if (found) return t(key, ...found.slice(1));
+    }
     const [, text, code] = String(message).match(/^(.*?)(?: \(שגיאה (\d+) מספוטיפיי\))?$/s);
     return t(text) + (code ? ` ${t('(שגיאה {0} מספוטיפיי)', code)}` : '');
   }
@@ -650,16 +695,38 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     : '';
 
   /* ---------- song search (Spotify) ---------- */
-  // A reusable "search by title" picker: typing searches Spotify and picking
-  // a result fills in the given url input (`fieldId`), which is still there
-  // underneath (inside a <details>) as a manual-paste fallback.
-  function songPickerHtml(fieldId, searchId, searchValue) {
-    return `<div class="song-picker" data-url-field="${esc(fieldId)}">
-      <label for="${esc(searchId)}">${t('חיפוש שיר בספוטיפיי')}</label>
-      <input id="${esc(searchId)}" class="song-search-input" type="text" autocomplete="off"
-        placeholder="${t('הקלידו שם שיר או אמן…')}" value="${esc(searchValue || '')}">
-      <ul class="song-search-results" hidden></ul>
-    </div>`;
+  // Boxes for choosing songs. Typing searches Spotify, and picking a result
+  // fills in the link input, which is also there (inside a <details>) for
+  // pasting a link by hand. Each box is { label, song }; song may be missing.
+  function songBoxesHtml(id, boxes, openLink = false) {
+    return `<div class="song-boxes">${boxes.map(({ label, song }, i) => {
+      const urlId = `${id}-${i + 1}`;
+      const text = song?.title ? songLabel(song) : '';
+      return `<div class="song-picker">
+        <label for="search-${urlId}">${label}</label>
+        <input id="search-${urlId}" class="song-search-input" type="text" autocomplete="off"
+          placeholder="${t('הקלידו שם שיר או אמן…')}" value="${esc(text)}">
+        <ul class="song-search-results" hidden></ul>
+        <details class="song-link-fallback" ${openLink ? 'open' : ''}>
+          <summary>${t('או הדביקו קישור לשיר מ-Spotify')}</summary>
+          <input id="${urlId}" name="url" type="url" inputmode="url" placeholder="https://open.spotify.com/track/…" value="${esc(song?.url)}" autocapitalize="none" dir="ltr">
+        </details>
+      </div>`;
+    }).join('')}</div>`;
+  }
+
+  // The chosen links, in order, with '' for an empty box. Refuses when someone
+  // typed a search and didn't choose a result, which would silently be lost.
+  function chosenLinks(form) {
+    return $$('.song-picker', form).map((picker) => {
+      const search = $('.song-search-input', picker);
+      const url = $('input[name=url]', picker);
+      if (search.value.trim() && search.value !== search.defaultValue && url.value === url.defaultValue) {
+        search.focus();
+        throw new Error(t('חיפשתם שיר בלי לבחור אותו. בחרו שיר מהתוצאות, או הדביקו קישור.'));
+      }
+      return url.value.trim();
+    });
   }
 
   function renderSongResults(list, results) {
@@ -707,11 +774,12 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     if (!btn) return false;
     e.preventDefault();
     const picker = btn.closest('.song-picker');
-    const urlInput = document.getElementById(picker.dataset.urlField);
+    const urlInput = $('input[name=url]', picker);
     const searchInput = $('.song-search-input', picker);
     const list = $('.song-search-results', picker);
-    if (urlInput) urlInput.value = btn.dataset.url;
-    if (searchInput) searchInput.value = btn.dataset.label;
+    // defaultValue too: chosenLinks() uses it to spot a later search without a choice
+    urlInput.value = urlInput.defaultValue = btn.dataset.url;
+    searchInput.value = searchInput.defaultValue = btn.dataset.label;
     list.hidden = true;
     list.innerHTML = '';
     return true;
@@ -843,7 +911,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     applyLang(lang);
     if (!app.childElementCount) return; // nothing drawn yet
     const typed = $$('input[id]', app).map((el) => [el.id, el.value]);
-    const openLinkBox = $('.song-link-fallback', app)?.open;
+    const openLinks = $$('.song-link-fallback', app).map((el) => el.open);
     const scrollY = window.scrollY;
     if (location.hash === '#admin') {
       if (adminCode && admin.data) drawAdmin();
@@ -851,8 +919,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     } else if (current) show(current);
     else renderHome();
     typed.forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.value = value; });
-    const linkBox = $('.song-link-fallback', app);
-    if (linkBox && openLinkBox !== undefined) linkBox.open = openLinkBox;
+    $$('.song-link-fallback', app).forEach((el, i) => { el.open = openLinks[i] ?? el.open; });
     window.scrollTo(0, scrollY);
   }
 
@@ -1006,7 +1073,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       <section class="hero">
         <div class="disc" aria-hidden="true"></div>
         <h1>${t('מי בחר את השיר הזה?')}</h1>
-        <p>${t('כל אחד בחר בסתר שיר אחד. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.')}</p>
+        <p>${t('כולם בחרו שירים בסתר. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.')}</p>
       </section>
       <form id="name-form" class="stack" style="margin-top:22px" autocomplete="off">
         <div>
@@ -1046,7 +1113,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     if (d.status === 'setup') renderSetup(d);
     else if (d.status === 'live') (d.submitted ? renderWaiting(d) : renderQuiz(d));
     else renderFinished(d);
-    const sig = (x) => [x.status, x.submitted, x.registered, x.url, x.playlist?.url, ...(x.songs || []).map((s) => s.url)].join('|');
+    const sig = (x) => [x.status, x.submitted, x.registered, x.songsPerPlayer, ...(x.mySongs || []).map((s) => s.url), x.playlist?.url, ...(x.songs || []).map((s) => s.url)].join('|');
     startPoll(async () => {
       const next = await api('/login', { method: 'POST', body: { name: d.name } });
       if (sig(next) !== sig(current)) {
@@ -1070,28 +1137,30 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   function updateChips(players) { const el = $('#chips'); if (el) el.innerHTML = chipsHtml(players); }
 
   function renderSetup(d) {
-    const hasSong = d.registered && !!d.url;
-    const songPrefill = hasSong ? (d.artist && d.title ? `${d.artist} - ${d.title}` : d.title || '') : '';
-    const heading = hasSong ? t('נרשמת, {0}', esc(d.name))
-      : d.registered ? t('היי {0}, נשאר רק להוסיף שיר', esc(d.name))
-      : t('היי {0}, הוסיפו את השיר שלכם', esc(d.name));
-    const intro = hasSong
-      ? `<p>${t('השיר שלך:')} ${songPrefill ? esc(songPrefill) : `<a dir="ltr" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">${esc(d.url)}</a>`}</p>`
-      : d.registered
-        ? `<p class="muted">${t('המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, וחפשו אותו לפי שם.')}</p>`
-        : `<p class="muted">${t('בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, וחפשו אותו לפי שם.')}</p>`;
+    const n = d.songsPerPlayer;
+    const many = n > 1;
+    const mine = d.mySongs;
+    const complete = mine.length >= n;
+    const heading = complete ? t('נרשמת, {0}', esc(d.name))
+      : mine.length ? t('היי {0}, בחרתם {1} מתוך {2} שירים', esc(d.name), mine.length, n)
+      : d.registered ? (many ? t('היי {0}, נשאר רק להוסיף שירים', esc(d.name)) : t('היי {0}, נשאר רק להוסיף שיר', esc(d.name)))
+      : many ? t('היי {0}, הוסיפו את השירים שלכם', esc(d.name)) : t('היי {0}, הוסיפו את השיר שלכם', esc(d.name));
+    const songText = (s) => (s.title ? esc(songLabel(s))
+      : `<a dir="ltr" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a>`);
+    const intro = mine.length
+      ? (many ? `<div><p>${t('השירים שלך:')}</p><ul>${mine.map((s) => `<li>${songText(s)}</li>`).join('')}</ul></div>` : `<p>${t('השיר שלך:')} ${songText(mine[0])}</p>`)
+      : `<p class="muted">${d.registered
+        ? (many ? t('המנחה כבר רשם אתכם למשחק. בחרו {0} שירים שהאחרים אולי לא ינחשו ששייכים לכם, וחפשו אותם לפי שם.', n) : t('המנחה כבר רשם אתכם למשחק. בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, וחפשו אותו לפי שם.'))
+        : (many ? t('בחרו {0} שירים שהאחרים אולי לא ינחשו ששייכים לכם, וחפשו אותם לפי שם.', n) : t('בחרו שיר שהאחרים אולי לא ינחשו ששייך לכם, וחפשו אותו לפי שם.'))}</p>`;
+    const boxes = Array.from({ length: n }, (_, i) => ({ label: many ? t('שיר {0}', i + 1) : t('חיפוש שיר בספוטיפיי'), song: mine[i] }));
     setView(`
       ${topbar(d.name)}${gameLabelHtml(d)}
       <div class="stack">
         <h2>${heading}</h2>
         ${intro}
         <form id="song-form" class="stack" autocomplete="off">
-          ${songPickerHtml('url', 'song-search', songPrefill)}
-          <details class="song-link-fallback" ${hasSong ? '' : 'open'}>
-            <summary>${t('או הדביקו קישור לשיר מ-Spotify')}</summary>
-            <input id="url" type="url" inputmode="url" required placeholder="https://open.spotify.com/track/…" value="${hasSong ? esc(d.url) : ''}" autocapitalize="none" dir="ltr">
-          </details>
-          <button class="btn block" type="submit">${hasSong ? t('עדכון השיר שלי') : t('שמירת השיר שלי')}</button>
+          ${songBoxesHtml('url', boxes, !many && !complete)}
+          <button class="btn block" type="submit">${many ? (complete ? t('עדכון השירים שלי') : t('שמירת השירים שלי')) : complete ? t('עדכון השיר שלי') : t('שמירת השיר שלי')}</button>
           <p id="error" class="error" role="alert"></p>
         </form>
         <div>
@@ -1100,17 +1169,19 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         </div>
         <p class="small muted">${t('המנחה מתחיל את החידון ברגע שכולם הצטרפו. הדף הזה מתעדכן לבד.')}</p>
       </div>
-    `, { title: t('הוספת השיר שלך') });
+    `, { title: many ? t('הוספת השירים שלך') : t('הוספת השיר שלך') });
     wireHome();
     app.oninput = handleSongSearchInput;
     app.onsubmit = async (e) => {
       e.preventDefault();
       const btn = $('button[type=submit]');
-      setBusy(btn, true, t('שומר…'));
       try {
-        await api('/join', { method: 'POST', body: { name: d.name, url: $('#url').value } });
+        const urls = chosenLinks(e.target);
+        const left = urls.filter((u) => !u).length;
+        setBusy(btn, true, t('שומר…'));
+        await api('/join', { method: 'POST', body: { name: d.name, urls } });
         await enterAs(d.name);
-        toast(t('השיר נשמר'));
+        toast(!many ? t('השיר נשמר') : left ? t('נשמר. נשאר לבחור עוד {0}.', left) : t('השירים נשמרו'));
       } catch (err) { setBusy(btn, false); showError(err.message); }
     };
   }
@@ -1132,10 +1203,12 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       const raw = JSON.parse(local.get(draftKey) || '{}');
       for (const [id, nm] of Object.entries(raw)) if (validIds.has(id) && validNames.has(nm)) draft[id] = nm;
     } catch { draft = {}; }
-    const needed = d.songs.length - 1;
+    const mySongs = new Set(d.mySongIds);
+    const needed = d.songs.length - mySongs.size;
+    const perPlayer = d.songsPerPlayer;
 
     const rows = d.songs.map((s) => {
-      const mine = s.id === d.mySongId;
+      const mine = mySongs.has(s.id);
       const label = songLabel(s);
       if (mine) {
         return `<li class="track mine"><span class="n">${s.n}</span><div class="body">${listenRowHtml(s)}<p class="mine-note">${t('בחרת בשיר הזה. דלגו עליו.')}</p></div></li>`;
@@ -1150,7 +1223,9 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       ${topbar(d.name)}${gameLabelHtml(d)}
       ${playlistLinkHtml(d.playlist)}
       <h2>${t('התאימו כל שיר')}</h2>
-      <p class="muted" style="margin-top:8px">${t('הקישו ▶ כדי לשמוע קטע מכל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.')}</p>
+      <p class="muted" style="margin-top:8px">${perPlayer > 1
+        ? t('הקישו ▶ כדי לשמוע קטע מכל שיר, ואז בחרו מי בחר אותו. כל אדם בחר {0} שירים, הסדר ביניהם לא משנה, והשירים שלכם כבר סומנו.', perPlayer)
+        : t('הקישו ▶ כדי לשמוע קטע מכל שיר, ואז בחרו מי בחר אותו. כל אדם מותאם לשיר אחד בלבד, והשיר שלכם כבר סומן.')}</p>
       <ol class="tracklist">${rows}</ol>
       <div class="submitbar">
         <div class="small">${t('{0} מתוך {1} הותאמו', '<strong id="count">0</strong>', needed)}</div>
@@ -1167,8 +1242,11 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         const id = sel.dataset.song;
         $$('option', sel).forEach((o) => {
           if (!o.value) return;
-          const usedOn = Object.entries(draft).find(([sid, nm]) => nm === o.value && sid !== id);
-          o.textContent = usedOn ? `${o.value} (${songLabels[usedOn[0]]})` : o.value;
+          const usedOn = Object.keys(draft).filter((sid) => draft[sid] === o.value && sid !== id);
+          o.textContent = usedOn.length ? `${o.value} (${usedOn.map((sid) => songLabels[sid]).join(', ')})` : o.value;
+          // With one song each, choosing a used name moves it here. With more it
+          // would be unclear which one to move, so that person is full.
+          o.disabled = perPlayer > 1 && usedOn.length >= perPlayer;
         });
         sel.value = draft[id] || '';
         sel.closest('.track').classList.toggle('done', !!draft[id]);
@@ -1183,7 +1261,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       if (!sel) return;
       const id = sel.dataset.song;
       if (sel.value) {
-        for (const other of Object.keys(draft)) if (draft[other] === sel.value) delete draft[other];
+        if (perPlayer === 1) for (const other of Object.keys(draft)) if (draft[other] === sel.value) delete draft[other];
         draft[id] = sel.value;
       } else delete draft[id];
       local.set(draftKey, JSON.stringify(draft));
@@ -1343,7 +1421,9 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 
   const isTyping = () => {
     const a = document.activeElement;
-    return a && app.contains(a) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName);
+    return (a && app.contains(a) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName))
+      // a half-filled song form, even right after clicking a search result
+      || $$('.song-picker input', app).some((el) => el.value);
   };
 
   async function refreshAdmin(force) {
@@ -1365,15 +1445,15 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   function drawAdmin() {
     const scrollY = window.scrollY;
     const d = admin.data;
-    const { entries, submissions, status } = d;
+    const { players, submissions, status, songsPerPlayer } = d;
     const subCount = submissions.length;
     const statusLabel = t(STATUS_TEXT[status]);
 
-    const missing = entries.filter((e) => !e.url).length;
+    const missing = players.filter((p) => p.songs.length < songsPerPlayer).length;
 
     let actions = '';
     if (status === 'setup') {
-      const enough = entries.length >= d.minPlayers && missing === 0;
+      const enough = players.length >= d.minPlayers && missing === 0;
       actions = `<button class="btn" data-action="status" data-status="live" ${enough ? '' : 'disabled'}>${t('התחלת החידון')}</button>`;
     } else if (status === 'live') {
       actions = `<button class="btn" data-action="status" data-status="finished">${t('סיום המשחק והצגת תוצאות')}</button>
@@ -1383,13 +1463,14 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       actions = `${podiumBtn}<button class="btn ghost" data-action="status" data-status="live">${t('פתיחה מחדש של החידון')}</button>
                  <button class="btn ghost" data-action="status" data-status="setup">${t('איפוס משחק')}</button>`;
     }
-    if (entries.length) actions += ` <button class="btn ghost danger" data-action="remove-all">${t('הסרת כל השחקנים')}</button>`;
+    if (players.length) actions += ` <button class="btn ghost danger" data-action="remove-all">${t('הסרת כל השחקנים')}</button>`;
     const hint = status === 'setup'
-      ? (entries.length < d.minPlayers ? t('הוסיפו לפחות {0} שחקנים כדי להתחיל ({1} עד כה).', d.minPlayers, entries.length)
+      ? (players.length < d.minPlayers ? t('הוסיפו לפחות {0} שחקנים כדי להתחיל ({1} עד כה).', d.minPlayers, players.length)
+        : missing > 0 && songsPerPlayer > 1 ? t('{0} שחקנים עדיין לא בחרו את כל {1} השירים שלהם. אי אפשר להתחיל עד שכולם יסיימו.', missing, songsPerPlayer)
         : missing > 0 ? t('{0} שחקנים עדיין לא הוסיפו שיר. אי אפשר להתחיל עד שלכולם יהיה שיר.', missing)
-        : t('{0} שחקנים מוכנים.', entries.length))
-      : status === 'live' ? t('{0} מתוך {1} שחקנים הגישו תשובות.', subCount, entries.length)
-      : t('{0} מתוך {1} שחקנים הגישו תשובות. כל אחד יכול עכשיו לראות את טבלת התוצאות.', subCount, entries.length);
+        : t('{0} שחקנים מוכנים.', players.length))
+      : status === 'live' ? t('{0} מתוך {1} שחקנים הגישו תשובות.', subCount, players.length)
+      : t('{0} מתוך {1} שחקנים הגישו תשובות. כל אחד יכול עכשיו לראות את טבלת התוצאות.', subCount, players.length);
 
     setView(`
       ${langRowHtml()}
@@ -1401,6 +1482,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         <div>${currentNameHtml(d)}<span class="pill">${statusLabel}</span><p class="small muted" style="margin:8px 0 0">${esc(hint)}</p></div>
         <div class="actions">${actions}</div>
         ${status === 'live' ? currentPlaylistHtml(d) : ''}
+        ${songsPerPlayerHtml(d)}
         ${defaultLangHtml(d)}
       </section>
       <div class="tabs" role="tablist">
@@ -1416,6 +1498,15 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     app.onsubmit = adminSubmit;
     app.oninput = handleSongSearchInput;
     window.scrollTo(0, scrollY);
+  }
+
+  function songsPerPlayerHtml(d) {
+    const setup = d.status === 'setup';
+    const options = Array.from({ length: d.maxSongsPerPlayer }, (_, i) => i + 1)
+      .map((n) => `<button class="lang-btn count-btn" type="button" data-action="songs-per-player" data-value="${n}" aria-pressed="${d.songsPerPlayer === n}" ${setup ? '' : 'disabled'}>${n}</button>`).join('');
+    return `<div class="default-lang"><div><strong id="songs-per-player-label">${t('מספר השירים לכל שחקן')}</strong>
+      <p class="small muted">${setup ? t('כמה שירים כל אחד בוחר למשחק.') : t('אפשר לשנות את זה רק לפני תחילת החידון.')}</p></div>
+      <div class="actions" role="group" aria-labelledby="songs-per-player-label">${options}</div></div>`;
   }
 
   function defaultLangHtml(d) {
@@ -1450,51 +1541,44 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   </div>`;
 
   // One "who picked what" row, shared by the current game and the archive.
-  function entryRow(e, controls) {
-    const link = e.url
-      ? `<a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a>`
-      : `<span class="link waiting-song">${t('עדיין לא הוסיף/ה שיר')}</span>`;
-    return `<li class="entry"><div><span class="who">${esc(e.name)}</span>${link}</div>${controls}</li>`;
+  function entryRow({ name, songs }, controls) {
+    const links = songs.map((s) => `<a class="link entry-song" dir="ltr" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(s)}</a>`).join('')
+      || `<span class="link waiting-song">${t('עדיין לא הוסיף/ה שיר')}</span>`;
+    return `<li class="entry"><div><span class="who">${esc(name)}</span>${links}</div>${controls}</li>`;
   }
-  const trackNumber = (e) => `<span class="small muted">${t('שיר מס׳ {0}', e.n)}</span>`;
+  const trackNumbers = ({ songs }) => `<span class="small muted">${songs.length > 1 ? t('שירים מס׳ {0}', songs.map((s) => s.n).sort((a, b) => a - b).join(', ')) : t('שיר מס׳ {0}', songs[0]?.n)}</span>`;
 
   const MANY_ENOUGH = 3;
 
   function playersTab(d) {
     const setup = d.status === 'setup';
     const live = d.status === 'live';
-    const list = [...d.entries].sort(byName);
+    const list = [...d.players].sort(byName);
+    const perPlayer = d.songsPerPlayer;
+    const many = perPlayer > 1;
     const add = setup ? `
       <form class="panel grid2" data-form="entry" autocomplete="off">
         <div><label for="add-name">${t('שם השחקן')}</label><input id="add-name" ${NICK_ATTRS} maxlength="30" required dir="auto"></div>
-        <div class="song-picker" data-url-field="add-url">
-          <label for="search-add-url">${t('שיר (אפשר גם מאוחר יותר)')}</label>
-          <input id="search-add-url" class="song-search-input" type="text" autocomplete="off" placeholder="${t('הקלידו שם שיר או אמן…')}">
-          <ul class="song-search-results" hidden></ul>
-          <details class="song-link-fallback">
-            <summary>${t('או הדביקו קישור ישירות')}</summary>
-            <input id="add-url" name="url" type="url" inputmode="url" placeholder="https://…" dir="ltr">
-          </details>
-        </div>
+        ${songBoxesHtml('add-url', Array.from({ length: perPlayer }, (_, i) => ({ label: many ? t('שיר {0} (אפשר גם מאוחר יותר)', i + 1) : t('שיר (אפשר גם מאוחר יותר)') })))}
         <button class="btn" type="submit">${t('הוספת שחקן')}</button>
       </form>` : `<p class="muted small">${live
       ? t('אפשר להחליף שיר גם בזמן שהחידון פעיל. תשובות שכבר הוגשו נשמרות.')
       : t('המשחק הסתיים והשירים נעולים. כדי להחליף שיר, פתחו מחדש את החידון.')}</p>`;
     const rows = list.map((e) => {
       if ((setup || live) && admin.editing === nk(e.name)) {
+        const boxes = Array.from({ length: live ? e.songs.length : perPlayer }, (_, i) => {
+          const hidden = !!e.songs[i] && !admin.reveal;
+          return {
+            label: many ? (hidden ? t('במקום שיר {0} (מוסתר)', i + 1) : t('שיר {0}', i + 1)) : hidden ? t('שיר חדש (השיר הנוכחי מוסתר)') : t('שיר'),
+            song: hidden ? null : e.songs[i],
+          };
+        });
         return `<li class="entry"><form data-form="${live ? 'song' : 'entry'}" autocomplete="off">
           ${live ? `<input type="hidden" name="name" value="${esc(e.name)}"><span class="who">${esc(e.name)}</span>`
             : `<input type="hidden" name="oldName" value="${esc(e.name)}">
           <div><label for="edit-name">${t('שם השחקן')}</label><input id="edit-name" ${NICK_ATTRS} maxlength="30" required value="${esc(e.name)}" dir="auto"></div>`}
-          <div class="song-picker" data-url-field="edit-url">
-            <label for="search-edit-url">${e.url && !admin.reveal ? t('שיר חדש (השיר הנוכחי מוסתר)') : t('שיר')}</label>
-            <input id="search-edit-url" class="song-search-input" type="text" autocomplete="off" placeholder="${t('הקלידו שם שיר או אמן…')}" value="${e.url && admin.reveal ? esc(songLabel(e)) : ''}">
-            <ul class="song-search-results" hidden></ul>
-            <details class="song-link-fallback" ${e.url && admin.reveal ? '' : 'open'}>
-              <summary>${t('או הדביקו קישור ישירות')}</summary>
-              <input id="edit-url" name="url" type="url" placeholder="https://…${live ? '' : ` ${t('(לא חובה)')}`}" ${live ? 'required' : ''} value="${admin.reveal ? esc(e.url) : ''}" dir="ltr">
-            </details>
-          </div>
+          ${many && e.songs.length && !admin.reveal ? `<p class="small muted">${t('מה שתשאירו ריק לא ישתנה. כדי לראות איזה שיר הוא איזה, הציגו קודם את התשובות.')}</p>` : ''}
+          ${songBoxesHtml('edit-url', boxes, !many && !boxes[0].song)}
           <div class="actions"><button class="btn sm" type="submit">${t('שמירה')}</button>
           <button class="btn ghost sm" type="button" data-action="cancel-edit">${t('ביטול')}</button></div></form></li>`;
       }
@@ -1502,39 +1586,39 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         ? `<div class="actions"><button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">${t('עריכה')}</button>
            <button class="btn ghost danger sm" data-action="delete" data-name="${esc(e.name)}">${t('הסרה')}</button></div>`
         : live
-          ? `<div class="actions" style="align-items:center">${trackNumber(e)}<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">${t('החלפת שיר')}</button></div>`
-          : trackNumber(e);
+          ? `<div class="actions" style="align-items:center">${trackNumbers(e)}<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">${t('החלפת שיר')}</button></div>`
+          : trackNumbers(e);
       if (admin.reveal) return entryRow(e, controls);
       const own = setup ? controls : live
         ? `<button class="btn ghost sm" data-action="edit" data-name="${esc(e.name)}">${t('החלפת שיר')}</button>` : '';
       return `<li class="entry"><div><span class="who">${esc(e.name)}</span>
-        <span class="link${e.url ? '' : ' waiting-song'}">${e.url ? t('הוסיף/ה שיר') : t('עדיין לא הוסיף/ה שיר')}</span></div>${own}</li>`;
+        <span class="link${e.songs.length < perPlayer ? ' waiting-song' : ''}">${!e.songs.length ? t('עדיין לא הוסיף/ה שיר') : many ? t('{0} מתוך {1} שירים', e.songs.length, perPlayer) : t('הוסיף/ה שיר')}</span></div>${own}</li>`;
     }).join('');
     if (!admin.reveal && list.length) {
       // Songs are hidden until the host asks. With only a few it is easy to work
-      // out whose they are, so the button needs more than MANY_ENOUGH of them.
-      const withSong = d.entries.filter((e) => e.url);
-      const canShow = withSong.length > MANY_ENOUGH;
+      // out whose they are, so the button needs songs from more than MANY_ENOUGH people.
+      const songs = list.flatMap((p) => p.songs);
+      const canShow = list.filter((p) => p.songs.length).length > MANY_ENOUGH;
       const shown = canShow && admin.showSongs;
-      const songs = !shown ? '' : withSong
+      const songRows = !shown ? '' : songs
         .sort((a, b) => songLabel(a).localeCompare(songLabel(b), undefined, { sensitivity: 'base', numeric: true }))
         .map((e) => `<li class="entry"><a class="link entry-song" dir="ltr" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${songTitleHtml(e)}</a></li>`)
         .join('');
-      const hidden = `<li class="muted">${canShow ? t('שירים שנוספו: {0}. הם מוסתרים.', withSong.length) : t('שירים שנוספו: {0}. אפשר יהיה להציג אותם כשיהיו יותר מ-{1}, כדי שלא יהיה ברור מי בחר מה.', withSong.length, MANY_ENOUGH)}</li>`;
+      const hidden = `<li class="muted">${canShow ? t('שירים שנוספו: {0}. הם מוסתרים.', songs.length) : t('שירים שנוספו: {0}. אפשר יהיה להציג אותם כשיותר מ-{1} שחקנים יוסיפו שירים, כדי שלא יהיה ברור מי בחר מה.', songs.length, MANY_ENOUGH)}</li>`;
       return `<div class="stack">${add}${spoilerBar()}<div class="split-lists">
         <div><h3>${t('שחקנים')}</h3><ul class="entry-list">${rows}</ul></div>
         <div><div class="spoiler-bar"><h3>${t('שירים')}</h3>
           <button class="btn ghost sm" type="button" data-action="toggle-songs" ${canShow ? '' : 'disabled'}>${shown ? t('הסתרת השירים') : t('הצגת השירים')}</button></div>
-          <ul class="entry-list">${songs || hidden}</ul></div>
+          <ul class="entry-list">${songRows || hidden}</ul></div>
       </div></div>`;
     }
     return `<div class="stack">${add}${list.length ? spoilerBar() : ''}<ul class="entry-list">${rows || `<li class="muted">${t('אין עדיין שחקנים. הוסיפו אחד למעלה, או שתפו את קישור השחקנים כדי שאנשים יוכלו להוסיף את השירים שלהם.')}</li>`}</ul></div>`;
   }
 
   function picksTab(d) {
-    if (!d.entries.length) return `<p class="muted">${t('אין עדיין שחקנים.')}</p>`;
-    const tracks = [...d.entries].sort((a, b) => a.n - b.n);
-    const players = [...d.entries].sort(byName);
+    if (!d.players.length) return `<p class="muted">${t('אין עדיין שחקנים.')}</p>`;
+    const tracks = d.players.flatMap((p) => p.songs.map((s) => ({ ...s, name: p.name }))).sort((a, b) => a.n - b.n);
+    const players = [...d.players].sort(byName);
     if (d.status !== 'finished' && !admin.reveal) {
       const rows = players.map((p) => {
         const done = d.submissions.some((s) => nk(s.name) === nk(p.name));
@@ -1605,6 +1689,12 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   const formatDate = (ms, opts) => new Date(ms).toLocaleString(uiLang === 'en' ? 'en-GB' : 'he-IL', opts);
   const gameDate = (g) => formatDate(g.endedAt, { dateStyle: uiLang === 'en' ? 'medium' : 'short', timeStyle: 'short' });
 
+  function byPicker(songs) {
+    const players = new Map();
+    for (const s of songs) players.set(s.name, [...(players.get(s.name) ?? []), s]);
+    return [...players].map(([name, list]) => ({ name, songs: list })).sort(byName);
+  }
+
   function archiveTab() {
     if (!admin.archive) return `<p class="muted">${t('לא הצלחנו לטעון את הארכיון. נסו לפתוח את הלשונית שוב.')}</p>`;
     const { games, emailConfigured } = admin.archive;
@@ -1629,7 +1719,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         ${admin.editingGame === open.id ? `<div class="entry">${renameForm(open)}</div>` : `<div class="statusbar">
           <div><h3>${open.name ? esc(open.name) : t('המשחק מ־{0}', esc(gameDate(open)))}</h3>
           ${open.name ? `<p class="small muted" style="margin:6px 0 0">${esc(gameDate(open))}</p>` : ''}</div>${buttons(open)}</div>`}
-        <ul class="entry-list">${[...open.songs].sort(byName).map((e) => entryRow(e, trackNumber(e))).join('')}</ul>
+        <ul class="entry-list">${byPicker(open.songs).map((p) => entryRow(p, trackNumbers(p))).join('')}</ul>
       </div>`;
     }
 
@@ -1784,7 +1874,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       if (admin.tab === 'archive') await loadArchiveTab();
       drawAdmin();
     }
-    else if (act === 'edit') { admin.editing = nk(name); drawAdmin(); const i = $('#edit-name') || $('#search-edit-url'); if (i) { i.focus(); i.select(); } }
+    else if (act === 'edit') { admin.editing = nk(name); drawAdmin(); const i = $('#edit-name') || $('#search-edit-url-1'); if (i) { i.focus(); i.select(); } }
     else if (act === 'cancel-edit') { admin.editing = null; drawAdmin(); }
     else if (act === 'signout') { adminCode = ''; session.del('wpt-admin'); stopPoll(); renderAdminLogin(); }
     else if (act === 'copy') {
@@ -1793,7 +1883,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       catch { window.prompt(t('העתיקו את קישור השחקנים הזה:'), link); }
     }
     else if (act === 'delete') {
-      if (await askConfirm({ title: t('להסיר את {0}?', name), body: t('השיר שלו/שלה יוסר מהמשחק.'), ok: t('הסרה'), danger: true })) {
+      if (await askConfirm({ title: t('להסיר את {0}?', name), body: t('הבחירות שלו/שלה יוסרו מהמשחק.'), ok: t('הסרה'), danger: true })) {
         mutate(() => api('/admin/entry/delete', { method: 'POST', admin: true, body: { name } }), t('הוסר'));
       }
     }
@@ -1806,7 +1896,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       const next = el.dataset.status;
       const d = admin.data;
       if (next === 'finished') {
-        const missing = d.entries.length - d.submissions.length;
+        const missing = d.players.length - d.submissions.length;
         const ok = await askConfirm({
           title: t('לסיים את המשחק?'),
           body: missing > 0 ? t('{0} שחקנים עדיין לא הגישו תשובות. הם לא יראו ניקוד. כל השאר יראו את התוצאות שלהם מיד.', missing) : t('כולם יראו את התוצאות שלהם מיד.'),
@@ -1814,7 +1904,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         });
         if (!ok) return;
       } else if (next === 'setup') {
-        const ok = await askConfirm({ title: t('לאפס את המשחק?'), body: t('זה מוחק את כל השירים והתשובות. השחקנים יישארו, וכל אחד יבחר שיר חדש.') + unsavedNote(), ok: t('איפוס משחק'), danger: true });
+        const ok = await askConfirm({ title: t('לאפס את המשחק?'), body: t('זה מוחק את כל השירים והתשובות. השחקנים יישארו, וכל אחד יבחר מחדש.') + unsavedNote(), ok: t('איפוס משחק'), danger: true });
         if (!ok) return;
       }
       mutate(() => api('/admin/status', { method: 'POST', admin: true, body: { status: next } }).then(() => { admin.tab = next === 'setup' ? 'players' : 'picks'; }));
@@ -1822,6 +1912,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     else if (act === 'default-lang') {
       if (!chosenLang) chooseLang(uiLang); // the host's own page shouldn't follow the default
       mutate(() => api('/admin/default-language', { method: 'POST', admin: true, body: { lang: el.dataset.value } }), t('שפת ברירת המחדל עודכנה'));
+    }
+    else if (act === 'songs-per-player') {
+      const count = Number(el.dataset.value);
+      if (count === admin.data.songsPerPlayer) return;
+      const over = admin.data.players.filter((p) => p.songs.length > count).length;
+      if (over && !(await askConfirm({ title: t('להוריד ל-{0} לכל שחקן?', count), body: t('שחקנים שכבר בחרו יותר מזה: {0}. השירים האחרונים שהם הוסיפו יימחקו.', over), ok: t('שינוי ומחיקת השירים'), danger: true }))) return;
+      mutate(() => api('/admin/songs-per-player', { method: 'POST', admin: true, body: { count, dropExtra: over > 0 } }).then(() => { admin.editing = null; }), t('מספר השירים עודכן'));
     }
     else if (act === 'show-podium') { showPodium(admin.data); }
     else if (act === 'remove-all') {
@@ -1888,14 +1985,20 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 
   function adminSubmit(e) {
     const entryForm = e.target.closest('form[data-form="entry"]');
-    if (entryForm) {
+    const songForm = e.target.closest('form[data-form="song"]');
+    let urls;
+    if (entryForm || songForm) {
       e.preventDefault();
+      try { urls = chosenLinks(e.target); } catch (err) { toast(err.message); return; }
+    }
+    if (entryForm) {
       const fd = new FormData(entryForm);
-      const body = { name: fd.get('player-nick'), url: fd.get('url') };
+      const body = { name: fd.get('player-nick'), urls };
       if (fd.get('oldName')) {
         body.oldName = fd.get('oldName');
-        // The current song isn't shown while answers are hidden, so blank means "keep it".
-        if (!body.url.trim() && !admin.reveal) body.url = admin.data.entries.find((x) => x.name === body.oldName)?.url;
+        // Current songs aren't shown while answers are hidden, so blank means "keep it".
+        const old = admin.data.players.find((x) => x.name === body.oldName)?.songs ?? [];
+        if (!admin.reveal) body.urls = urls.map((u, i) => u || old[i]?.url || '');
       }
       mutate(() => api('/admin/entry', { method: 'POST', admin: true, body }).then(() => { admin.editing = null; }), body.oldName ? t('נשמר') : t('השחקן נוסף'));
       return;
@@ -1907,11 +2010,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       mutate(() => api('/admin/game-name', { method: 'POST', admin: true, body: { name } }).then(() => { admin.namingCurrent = false; }), t('שם המשחק עודכן'));
       return;
     }
-    const songForm = e.target.closest('form[data-form="song"]');
     if (songForm) {
-      e.preventDefault();
-      const fd = new FormData(songForm);
-      const body = { name: fd.get('name'), url: fd.get('url') };
+      const body = { name: new FormData(songForm).get('name'), urls };
       let playlistUpdated = true;
       mutate(() => api('/admin/entry/song', { method: 'POST', admin: true, body }).then((r) => { admin.editing = null; playlistUpdated = r.playlistUpdated; }))
         .then(() => { if (admin.editing === null) toast(playlistUpdated ? t('השיר הוחלף') : t('השיר הוחלף, אבל לא הצלחנו לעדכן את הפלייליסט בספוטיפיי')); });

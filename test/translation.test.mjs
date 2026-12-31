@@ -17,7 +17,8 @@ test('every translated text on the page has an English version', () => {
 
 test('translated server messages still match what the server sends', async () => {
   const server = (await read('netlify/functions/lib/game.mjs') + await read('netlify/functions/api.mjs'))
-    .replace('${MAX_NAME}', '30').replace('${MAX_GAME_NAME}', '60').replace('${MIN_PLAYERS}', '3').replace('${code}', '');
+    .replace('${MAX_NAME}', '30').replace('${MAX_GAME_NAME}', '60').replace('${MIN_PLAYERS}', '3').replace('${code}', '')
+    .replace('${taken + 1}', '{0}').replace('${shared[0]}', '{0}').replace('${shared[1]}', '{1}');
   const section = table.slice(table.indexOf('server:start'), table.indexOf('server:end'));
   const keys = [...section.matchAll(/^\s+'([^']+)':/gm)].map((m) => m[1]);
   assert.ok(keys.length > 10);
@@ -32,7 +33,7 @@ test('translated server messages still match what the server sends', async () =>
 });
 
 test('no Hebrew on the page is left out of the translations', () => {
-  const allowed = [/^const STATUS_TEXT/, /'עברית'/, /const playlistName/, /const raw = /, /String\(message\)\.match/];
+  const allowed = [/^const STATUS_TEXT/, /'עברית'/, /const playlistName/, /const raw = /, /String\(message\)\.match/, /^\[\/\^/];
   const code = html.slice(html.indexOf('\n  };', html.indexOf('const EN = {')));
   const left = code.split('\n').map((l) => l.trim())
     .filter((l) => !l.startsWith('//') && !allowed.some((a) => a.test(l)))
