@@ -521,6 +521,11 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     'לסיים את המשחק?': 'End the game?',
     '{0} שחקנים עדיין לא הגישו תשובות. הם לא יראו ניקוד. כל השאר יראו את התוצאות שלהם מיד.': 'Players who haven\'t sent answers: {0}. They won\'t get a score. Everyone else sees their results right away.',
     'כולם יראו את התוצאות שלהם מיד.': 'Everyone sees their results right away.',
+    'פתיחת ההרשמה מחדש': 'Reopen sign-up',
+    'לפתוח את ההרשמה מחדש?': 'Reopen sign-up?',
+    'החידון ייעצר ושחקנים נוספים יוכלו להצטרף. השחקנים והשירים יישארו.': 'The quiz will stop and more players can join. Players and songs stay.',
+    'תשובות שכבר הוגשו יימחקו: {0}.': 'Answers already sent will be deleted: {0}.',
+    'ההרשמה פתוחה': 'Sign-up is open',
     'לאפס את המשחק?': 'Reset the game?',
     'זה מוחק את כל השירים והתשובות. השחקנים יישארו, וכל אחד יבחר מחדש.': 'This deletes all songs and answers. The players stay, and everyone picks again.',
     'להסיר את כל השחקנים?': 'Remove all players?',
@@ -1457,6 +1462,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       actions = `<button class="btn" data-action="status" data-status="live" ${enough ? '' : 'disabled'}>${t('התחלת החידון')}</button>`;
     } else if (status === 'live') {
       actions = `<button class="btn" data-action="status" data-status="finished">${t('סיום המשחק והצגת תוצאות')}</button>
+                 <button class="btn ghost" data-action="reopen-signup">${t('פתיחת ההרשמה מחדש')}</button>
                  <button class="btn ghost" data-action="status" data-status="setup">${t('איפוס משחק')}</button>`;
     } else {
       const podiumBtn = subCount > 0 ? `<button class="btn" data-action="show-podium">${t('🏆 הצגת פודיום')}</button> ` : '';
@@ -1908,6 +1914,16 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         if (!ok) return;
       }
       mutate(() => api('/admin/status', { method: 'POST', admin: true, body: { status: next } }).then(() => { admin.tab = next === 'setup' ? 'players' : 'picks'; }));
+    }
+    else if (act === 'reopen-signup') {
+      const sent = admin.data.submissions.length;
+      const ok = await askConfirm({
+        title: t('לפתוח את ההרשמה מחדש?'),
+        body: t('החידון ייעצר ושחקנים נוספים יוכלו להצטרף. השחקנים והשירים יישארו.') + (sent ? ` ${t('תשובות שכבר הוגשו יימחקו: {0}.', sent)}` : ''),
+        ok: t('פתיחת ההרשמה מחדש'),
+        danger: sent > 0,
+      });
+      if (ok) mutate(() => api('/admin/status', { method: 'POST', admin: true, body: { status: 'setup', keepSongs: true } }).then(() => { admin.tab = 'players'; }), t('ההרשמה פתוחה'));
     }
     else if (act === 'default-lang') {
       if (!chosenLang) chooseLang(uiLang); // the host's own page shouldn't follow the default

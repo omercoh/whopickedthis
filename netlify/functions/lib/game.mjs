@@ -270,15 +270,22 @@ async function createGamePlaylist(store, songs, gameName, date, spotifyApi) {
   return id;
 }
 
-// Flips the game live and, best-effort, creates this game's Spotify
-// playlist. Playlist creation never blocks or fails the game starting.
+// Flips the game live and, best-effort, creates this game's Spotify playlist,
+// or updates the one it got when it was started before (see reopenSignup).
+// Playlist trouble never blocks or fails the game starting.
 async function startGame(store, entries, spotifyApi) {
   let playlistId = null;
   try {
-    const { gameName } = await getMeta(store);
-    playlistId = await createGamePlaylist(store, entries, gameName, Date.now(), spotifyApi);
+    const { gameName, playlistId: earlier } = await getMeta(store);
+    const record = earlier ? await store.get(playlistKey(earlier), { type: 'json' }) : null;
+    if (record) {
+      playlistId = earlier; // kept even if the update fails: the host can refresh it
+      await replacePlaylistSongs(store, record, entries, spotifyApi);
+    } else {
+      playlistId = await createGamePlaylist(store, entries, gameName, Date.now(), spotifyApi);
+    }
   } catch (err) {
-    console.warn('playlist creation failed', err?.message || err);
+    console.warn('creating or updating the playlist failed', err?.message || err);
   }
   // Read the name again: the host may have changed it while Spotify was busy.
   const { gameName = null } = await getMeta(store);
@@ -775,6 +782,13 @@ async function adminDeleteEntry(store, body) {
   return { ok: true };
 }
 
+// Undoes a start that came too early: more people can join and songs can be
+// changed again. Nothing but the answers is lost, since the songs to match change.
+async function reopenSignup(store, { gameName = null, playlistId = null }) {
+  await store.setJSON('meta', { status: 'setup', gameName, playlistId });
+  await clearGuesses(store);
+}
+
 async function adminSetStatus(store, body, spotifyApi, mailer) {
   const next = body?.status;
   const meta = await getMeta(store);
@@ -803,7 +817,10 @@ async function adminSetStatus(store, body, spotifyApi, mailer) {
     // reveal: keep the game's existing playlist
     await finishGame(store, meta, mailer);
     return { ok: true, status: next };
-  } else if (next === 'setup' && (from === 'live' || from === 'finished')) {
+  } else if (next === 'setup' && from === 'live' && body.keepSongs) {
+    await reopenSignup(store, meta);
+    return { ok: true, status: next };
+  } else if (next === 'setup' && !body.keepSongs && (from === 'live' || from === 'finished')) {
     await ensureArchived(store, mailer);
     await clearGuesses(store);
     await clearSongs(store);

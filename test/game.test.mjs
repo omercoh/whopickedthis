@@ -506,6 +506,47 @@ test('host can edit/rename/delete in setup only, and reset a submission while li
   assert.equal((await c.admin('GET', '/overview')).data.submissions.length, 0);
 });
 
+test('reopening sign-up keeps players, songs, name and playlist, and clears only answers', async () => {
+  const store = memoryStore();
+  await connectSpotify(store);
+  let created = 0;
+  let down = false;
+  const replaced = [];
+  const c = await liveGame({ store, spotifyApi: fakeSpotifyApi({
+    createPlaylist: async () => { created += 1; return { id: 'pl1', url: 'https://open.spotify.com/playlist/pl1' }; },
+    replaceTracks: async (_, id, uris) => { if (down) throw new Error('down'); replaced.push([id, uris.length]); },
+  }) });
+  await c.admin('POST', '/game-name', { name: 'ערב' });
+  await c.post('/submit', { name: 'Ana', guesses: await answers(c, 'Ana', 'right') });
+  const before = songsIn(await overview(c));
+  const reopen = () => c.admin('POST', '/status', { status: 'setup', keepSongs: true });
+  assert.equal((await reopen()).status, 200);
+  assert.equal((await reopen()).status, 409); // already open
+
+  let o = await overview(c);
+  assert.deepEqual([o.status, o.gameName, o.submissions.length], ['setup', 'ערב', 0]);
+  assert.deepEqual(songsIn(o), before);
+  assert.equal((await c.post('/join', { name: 'Late', url: SP('late') })).status, 200);
+  assert.equal((await c.get('/status')).data.status, 'setup');
+
+  await c.admin('POST', '/status', { status: 'live' });
+  assert.equal(created, 1); // the same playlist, now with the new song (Ben's is from YouTube)
+  assert.deepEqual(replaced, [['pl1', 3]]);
+  assert.equal((await overview(c)).playlist.url, 'https://open.spotify.com/playlist/pl1');
+
+  // Spotify trouble doesn't stop the start or lose the playlist
+  down = true;
+  await reopen();
+  await c.admin('POST', '/status', { status: 'live' });
+  o = await overview(c);
+  assert.deepEqual([o.status, !!o.playlist], ['live', true]);
+
+  // a finished game is never cleared by this
+  await c.admin('POST', '/status', { status: 'finished' });
+  assert.equal((await reopen()).status, 409);
+  assert.equal(songsIn(await overview(c)).length, 4);
+});
+
 test('back to setup clears answers and songs but keeps players; new game wipes everything', async () => {
   const c = await seededGame(); // auto-started once Dee (the 4th) joined
   await c.post('/submit', { name: 'Ana', guesses: await answers(c, 'Ana', 'right') });
