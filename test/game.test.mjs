@@ -110,7 +110,7 @@ test('default language: the host sets it, everyone gets it, and it outlives the 
 });
 
 test('the playlist, email and PDF follow the default language', async () => {
-  for (const [lang, playlist, title] of [['he', /^מי בחר את זה — ערב$/, 'מי בחר את זה? ערב'], ['en', /^Who picked this\? — ערב$/, 'Who picked this? ערב']]) {
+  for (const [lang, playlist, title] of [['he', /^של מי של מי\? — ערב$/, 'של מי של מי? ערב'], ['en', /^Who's who's\? — ערב$/, 'Who\'s who\'s? ערב']]) {
     const store = memoryStore();
     await connectSpotify(store);
     const mailer = fakeMailer();
@@ -220,6 +220,39 @@ test('a song can be in the game only once', async () => {
   await c.post('/join', { name: 'Cy', url: SP('c') });
   assert.equal((await c.admin('POST', '/status', { status: 'live' })).status, 200);
   assert.equal((await c.admin('POST', '/entry/song', { name: 'Cy', url: SP('x') })).status, 409);
+});
+
+test('the playlist name follows the default language until the game ends, unless the host renamed it', async () => {
+  const store = memoryStore();
+  await connectSpotify(store);
+  const c = await liveGame({ store, spotifyApi: fakeSpotifyApi() });
+  await c.admin('POST', '/game-name', { name: 'Party' });
+  const name = async () => (await store.get('playlists/pl1', { type: 'json' })).name;
+  const lang = (l) => c.admin('POST', '/default-language', { lang: l });
+  await lang('en');
+  assert.equal(await name(), "Who's who's? — Party");
+  await lang('he');
+  assert.equal(await name(), 'של מי של מי? — Party');
+
+  // named before the game itself was renamed: refreshing updates it
+  const old = (n) => store.get('playlists/pl1', { type: 'json' }).then((p) => store.setJSON('playlists/pl1', { ...p, name: n }));
+  await old('Who picked this? — Party');
+  await c.admin('POST', '/game-playlist', {});
+  assert.equal(await name(), 'של מי של מי? — Party');
+
+  // a past game keeps the language it was played in
+  await c.admin('POST', '/status', { status: 'finished' });
+  await lang('en');
+  assert.equal(await name(), 'של מי של מי? — Party');
+  await old('מי בחר את זה — Party');
+  await c.admin('POST', '/games/playlist', { id: (await archive(c))[0].id });
+  assert.equal(await name(), 'של מי של מי? — Party');
+
+  await c.admin('POST', '/status', { status: 'live' });
+  await c.admin('POST', '/playlists/rename', { id: 'pl1', name: 'של מי של מי? — mine' });
+  await lang('he');
+  await lang('en');
+  assert.equal(await name(), 'של מי של מי? — mine');
 });
 
 test('join validates names and links', async () => {

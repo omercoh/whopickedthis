@@ -2,11 +2,11 @@
 // Off unless both RESEND_API_KEY and ARCHIVE_EMAIL are set.
 
 import { fetchWithTimeout } from './http.mjs';
-import { formatGameDate, pdfFileName } from './game-format.mjs';
+import { GAME_TITLE, formatGameDate, pdfFileName } from './game-format.mjs';
 
 // Resend's shared sender. It needs no domain setup, but only delivers to the
 // address the Resend account was opened with. Override with EMAIL_FROM.
-const DEFAULT_FROM = 'Who picked this? <onboarding@resend.dev>';
+const DEFAULT_FROM = `${GAME_TITLE.en} <onboarding@resend.dev>`;
 const TIMEOUT_MS = 6000;
 
 export const isConfigured = () => !!(process.env.RESEND_API_KEY && process.env.ARCHIVE_EMAIL);
@@ -14,10 +14,10 @@ export const isConfigured = () => !!(process.env.RESEND_API_KEY && process.env.A
 function emailText(game, lang) {
   const date = formatGameDate(game.endedAt, lang);
   return lang === 'en' ? {
-    subject: `Who picked this? ${game.name || `Game from ${date}`}`,
+    subject: `${GAME_TITLE.en} ${game.name || `Game from ${date}`}`,
     html: `<p>The game is over. The list of its ${game.songs.length} songs and who picked each one is attached as a PDF.</p>`,
   } : {
-    subject: `מי בחר את זה? ${game.name || `המשחק מ-${date}`}`,
+    subject: `${GAME_TITLE.he} ${game.name || `המשחק מ-${date}`}`,
     html: `<p dir="rtl">המשחק הסתיים. רשימת ${game.songs.length} השירים ומי בחר כל אחד מצורפת כקובץ PDF.</p>`,
   };
 }

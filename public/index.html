@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#3B3AF0">
-<title>מי בחר את זה?</title>
+<title>של מי של מי?</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
@@ -86,7 +86,7 @@ a { color: inherit; }
 /* hero */
 .hero { position: relative; overflow: hidden; background: var(--card); border: 2px solid var(--ink); border-radius: 24px; padding: 28px 22px 24px; }
 .hero h1 { position: relative; z-index: 1; padding-inline-end: 68px; font-size: clamp(2.3rem, 10vw, 4rem); font-weight: 800; }
-.hero p { position: relative; z-index: 1; max-width: 30ch; margin: 14px 0 0; color: var(--muted); }
+.hero p { position: relative; z-index: 1; max-width: 30ch; margin: 28px 0 0; color: var(--muted); }
 .disc {
   position: absolute; z-index: 0; top: -64px; inset-inline-end: -64px; width: 156px; height: 156px; border-radius: 50%;
   background:
@@ -327,8 +327,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   // Hebrew is the source language: t('טקסט') looks up its English version, and
   // {0}, {1} are filled in from the arguments.
   const EN = {
-    'מי בחר את זה?': 'Who picked this?',
-    'מי בחר את השיר הזה?': 'Who picked this song?',
+    'של מי של מי?': 'Who\'s who\'s?',
     'כולם בחרו שירים בסתר. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.': 'Everyone secretly picked songs. Listen to them all, then match each song to the person who picked it.',
     'השם שלך': 'Your name',
     'המשך': 'Continue',
@@ -694,7 +693,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
   };
 
   // A playlist's title starts in the language it was created in; pages in the other one show just the game's name.
-  const playlistName = (p) => p.name.replace(uiLang === 'en' ? /^מי בחר את זה — / : /^Who picked this\? — /, '');
+  const playlistName = (p) => p.name.replace(uiLang === 'en' ? /^(של מי של מי\?|מי בחר את זה) — / : /^(Who's who's\?|Who picked this\?) — /, '');
   const playlistLinkHtml = (playlist) => playlist
     ? `<a class="playlist-link" href="${esc(safeUrl(playlist.url))}" target="_blank" rel="noopener noreferrer">${t('פלייליסט המשחק בספוטיפיי: {0}', esc(playlistName(playlist)))}</a>`
     : '';
@@ -839,7 +838,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     pollTimer = setInterval(() => { if (!document.hidden) fn().catch(() => {}); }, ms);
   }
 
-  function setView(html, { wide = false, title = t('מי בחר את זה?') } = {}) {
+  function setView(html, { wide = false, title = t('של מי של מי?') } = {}) {
     app.className = 'wrap' + (wide ? ' wide' : '');
     app.onclick = null;
     app.onsubmit = null;
@@ -873,7 +872,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 
   const topbar = (name) => `${langRowHtml()}
     <div class="bar">
-      <a class="brand" href="#" data-action="home">${t('מי בחר את זה?')}</a>
+      <a class="brand" href="#" data-action="home">${t('של מי של מי?')}</a>
       ${name ? `<span class="small muted">${t('משחקים בתור {0}', `<strong>${esc(name)}</strong>`)} · <button class="linkbtn" data-action="home">${t('החלפה')}</button></span>` : ''}
     </div>`;
 
@@ -1077,7 +1076,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       ${langRowHtml()}
       <section class="hero">
         <div class="disc" aria-hidden="true"></div>
-        <h1>${t('מי בחר את השיר הזה?')}</h1>
+        <h1>${t('של מי של מי?')}</h1>
         <p>${t('כולם בחרו שירים בסתר. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.')}</p>
       </section>
       <form id="name-form" class="stack" style="margin-top:22px" autocomplete="off">
@@ -1386,7 +1385,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     stopPoll();
     setView(`
       ${langRowHtml()}
-      <div class="bar"><a class="brand" href="#">${t('מי בחר את זה?')}</a></div>
+      <div class="bar"><a class="brand" href="#">${t('של מי של מי?')}</a></div>
       <div class="stack">
         <h2>${t('כניסת מנחה')}</h2>
         <form id="admin-form" class="stack" autocomplete="off">
@@ -1418,7 +1417,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
         adminCode = ''; session.del('wpt-admin');
         return renderAdminLogin(err.message);
       }
-      setView(`<div class="bar"><a class="brand" href="#">${t('מי בחר את זה?')}</a></div><p class="error">${esc(err.message)}</p>`);
+      setView(`<div class="bar"><a class="brand" href="#">${t('של מי של מי?')}</a></div><p class="error">${esc(err.message)}</p>`);
       return;
     }
     startPoll(() => refreshAdmin(false), 5000);
@@ -1481,7 +1480,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
     setView(`
       ${langRowHtml()}
       <div class="bar">
-        <a class="brand" href="#">${t('מי בחר את זה?')}</a>
+        <a class="brand" href="#">${t('של מי של מי?')}</a>
         <span class="small"><button class="linkbtn" data-action="copy">${t('העתקת קישור לשחקנים')}</button> · <button class="linkbtn" data-action="signout">${t('התנתקות')}</button></span>
       </div>
       <section class="panel statusbar">
@@ -1750,7 +1749,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
       const file = await api('/admin/games/pdf?id=' + encodeURIComponent(game.id), { admin: true, blob: true });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file);
-      a.download = `who-picked-this-${new Date(game.endedAt).toLocaleDateString('en-CA')}.pdf`;
+      a.download = `whos-whos-${new Date(game.endedAt).toLocaleDateString('en-CA')}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();

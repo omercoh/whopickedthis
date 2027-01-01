@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
 import bidiFactory from 'bidi-js';
-import { formatGameDate } from './game-format.mjs';
+import { GAME_TITLE, formatGameDate } from './game-format.mjs';
 
 const require = createRequire(import.meta.url);
 // DejaVu covers Hebrew, Latin with accents, Cyrillic, Greek and Arabic.
@@ -50,11 +50,11 @@ export function visualPieces(line) {
 
 const TEXT = {
   he: {
-    title: 'מי בחר את זה?', song: 'שיר', artist: 'אמן', pickedBy: 'מי בחר/ה', playlist: 'לפלייליסט המשחק בספוטיפיי',
+    title: GAME_TITLE.he, song: 'שיר', artist: 'אמן', pickedBy: 'מי בחר/ה', playlist: 'לפלייליסט המשחק בספוטיפיי',
     songNumber: (n) => `שיר מס׳ ${n}`, songCount: (n) => `${n} שירים`,
   },
   en: {
-    title: 'Who picked this?', song: 'Song', artist: 'Artist', pickedBy: 'Picked by', playlist: 'Open the game\'s Spotify playlist',
+    title: GAME_TITLE.en, song: 'Song', artist: 'Artist', pickedBy: 'Picked by', playlist: 'Open the game\'s Spotify playlist',
     songNumber: (n) => `Song ${n}`, songCount: (n) => `${n} songs`,
   },
 };

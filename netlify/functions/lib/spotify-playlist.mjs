@@ -110,10 +110,10 @@ export async function replaceTracks(accessToken, playlistId, uris) {
   await addTracks(accessToken, playlistId, uris.slice(100));
 }
 
-export async function renamePlaylist(accessToken, playlistId, name) {
+export async function renamePlaylist(accessToken, playlistId, name, description) {
   await spotifyApi(accessToken, `/playlists/${encodeURIComponent(playlistId)}`, {
     method: 'PUT',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, description }), // no description: left as it is
   });
 }
 

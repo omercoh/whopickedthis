@@ -1,4 +1,4 @@
-# Who picked this?
+# Who's who's? (של מי של מי?)
 
 A party quiz. Everyone picks a song on Spotify (or several, if the host says so). When the host starts the quiz, each player sees all the songs as a numbered tracklist and matches every song to the person who picked it. Scores and right/wrong answers appear only after the host ends the game.
 
@@ -30,7 +30,7 @@ The host sets how many songs each person picks (1 to 5, normally 1) at the top o
 
 ### Languages
 
-The whole site is in Hebrew and English, with a button to switch; each browser remembers its choice. The host sets the default language, for people who haven't picked one, at the top of the host view. It stays until changed, also when a game is reset. The PDF, the email and the names of new playlists use the default language at the time they are made. Translations live in the `EN` table in `public/index.html`, including the server's messages, so update it when you change a Hebrew text.
+The whole site is in Hebrew and English, with a button to switch; each browser remembers its choice. The host sets the default language, for people who haven't picked one, at the top of the host view. It stays until changed, also when a game is reset. The PDF and the email use the default language at the time they are made. The playlist's name follows it until the game ends, unless the host renamed the playlist. Translations live in the `EN` table in `public/index.html`, including the server's messages, so update it when you change a Hebrew text.
 
 ### Fixing a song mid-game
 
@@ -81,8 +81,8 @@ ADMIN_CODE=secret npx netlify dev
 ## Push to GitHub
 
 ```bash
-git init && git add . && git commit -m "Who picked this?"
-gh repo create who-picked-this --public --source=. --push
+git init && git add . && git commit -m "Who's who's?"
+gh repo create whos-whos --public --source=. --push
 ```
 
 ## Layout

@@ -1,4 +1,4 @@
-// Game logic for "Who picked this?".
+// Game logic for "Who's who's?".
 // Storage-agnostic: `store` needs get(key, {type:'json'}), setJSON(key, value),
 // delete(key) and list({prefix}) -> {blobs:[{key}]}  (the @netlify/blobs API).
 //
@@ -22,7 +22,7 @@ import { SpotifyNotConfiguredError } from './spotify-errors.mjs';
 import { isShortLink, isSpotifyLink } from './spotify-links.mjs';
 import * as spotify from './spotify-playlist.mjs';
 import * as gameMailer from './email.mjs';
-import { playlistText } from './game-format.mjs';
+import { playlistLang, playlistText } from './game-format.mjs';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -239,6 +239,24 @@ async function replacePlaylistSongs(store, record, songs, spotifyApi) {
   await store.setJSON(playlistKey(record.id), { ...record, trackCount: trackUris.length });
 }
 
+// Brings a playlist's name up to date: the given language, the game's current
+// name. A name the host chose is left alone. Best-effort, like other renames.
+async function retitlePlaylist(store, id, gameName, lang, spotifyApi) {
+  const record = id ? await store.get(playlistKey(id), { type: 'json' }) : null;
+  const was = record && playlistLang(record);
+  if (!was) return;
+  const { name, description } = playlistText(gameName, record.createdAt, lang ?? was);
+  if (name === record.name) return;
+  try {
+    const accessToken = await ensureSpotifyAccessToken(store, spotifyApi);
+    if (!accessToken) return;
+    await spotifyApi.renamePlaylist(accessToken, id, name, description);
+    await store.setJSON(playlistKey(id), { ...record, name });
+  } catch (err) {
+    console.warn('renaming the playlist failed', err?.message || err);
+  }
+}
+
 // Best-effort update of the running game's playlist. Returns false only if
 // there is a playlist and it could not be updated.
 async function syncGamePlaylist(store, playlistId, spotifyApi) {
@@ -281,6 +299,7 @@ async function startGame(store, entries, spotifyApi) {
     if (record) {
       playlistId = earlier; // kept even if the update fails: the host can refresh it
       await replacePlaylistSongs(store, record, entries, spotifyApi);
+      await retitlePlaylist(store, earlier, gameName, await getDefaultLang(store), spotifyApi);
     } else {
       playlistId = await createGamePlaylist(store, entries, gameName, Date.now(), spotifyApi);
     }
@@ -414,10 +433,13 @@ async function adminRenameGame(store, body) {
 const getSettings = async (store) => ({ defaultLang: 'he', songsPerPlayer: 1, ...(await store.get('settings', { type: 'json' })) });
 const getDefaultLang = async (store) => (await getSettings(store)).defaultLang;
 
-async function adminSetDefaultLang(store, body) {
+async function adminSetDefaultLang(store, body, spotifyApi) {
   const lang = body?.lang;
   if (lang !== 'he' && lang !== 'en') throw new HttpError(400, 'בחרו עברית או אנגלית.');
   await store.setJSON('settings', { ...(await getSettings(store)), defaultLang: lang });
+  // Once a game has ended, a change is meant for the next one.
+  const meta = await getMeta(store);
+  if (meta.status === 'live') await retitlePlaylist(store, meta.playlistId, meta.gameName, lang, spotifyApi);
   return { ok: true };
 }
 
@@ -464,6 +486,7 @@ async function adminRefreshGamePlaylist(store, body, spotifyApi) {
   try {
     if (record && !shared) {
       await replacePlaylistSongs(store, record, game.songs, spotifyApi);
+      await retitlePlaylist(store, record.id, game.name, null, spotifyApi); // past games keep their language
       return { ok: true };
     }
     const playlistId = await createGamePlaylist(store, game.songs, game.name, game.endedAt, spotifyApi);
@@ -498,6 +521,7 @@ async function adminCurrentPlaylist(store, spotifyApi) {
   try {
     if (record) {
       await replacePlaylistSongs(store, record, entries, spotifyApi);
+      await retitlePlaylist(store, record.id, meta.gameName, await getDefaultLang(store), spotifyApi);
       return { ok: true };
     }
     const playlistId = await createGamePlaylist(store, entries, meta.gameName, Date.now(), spotifyApi);
@@ -915,7 +939,7 @@ async function adminRenamePlaylist(store, body, spotifyApi) {
       console.warn('spotify rename failed', err?.message || err);
     }
   }
-  await store.setJSON(playlistKey(id), { ...record, name });
+  await store.setJSON(playlistKey(id), { ...record, name, renamed: true });
   return { ok: true };
 }
 
@@ -974,7 +998,7 @@ export async function handle(
       case 'GET /admin/overview': return ok(await adminOverview(store));
       case 'POST /admin/game-name': return ok(await adminNameCurrentGame(store, body));
       case 'POST /admin/songs-per-player': return ok(await adminSetSongsPerPlayer(store, body));
-      case 'POST /admin/default-language': return ok(await adminSetDefaultLang(store, body));
+      case 'POST /admin/default-language': return ok(await adminSetDefaultLang(store, body, spotifyApi));
       case 'POST /admin/game-playlist': return ok(await adminCurrentPlaylist(store, spotifyApi));
       case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta, spotifyApi));
       case 'POST /admin/entry/song': return ok(await adminChangeSong(store, body, fetchMeta, spotifyApi));
