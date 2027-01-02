@@ -85,6 +85,14 @@ git init && git add . && git commit -m "Who's who's?"
 gh repo create whos-whos --public --source=. --push
 ```
 
+## Versions
+
+Numbers look like `1.0.0`: the first changes for a new generation, the second for new features, the third for fixes. `CHANGELOG.md` says what is in each, and every release has a git tag such as `v1.0.0`.
+
+- `master` holds the next version.
+- `release/1.0` holds version 1.0 and gets only fixes. To release one: fix it there, raise the last number in `package.json`, add it to the changelog and tag it. Then merge `release/1.0` into `master` so the fix isn't lost.
+- Netlify puts one branch live, its *production branch*. Going live with a new version, or back to an old one, means changing that setting.
+
 ## Layout
 
 - `public/index.html` – the whole front end (player and host views).
