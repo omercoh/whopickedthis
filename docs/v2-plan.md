@@ -1,6 +1,6 @@
 # Version 2.0 plan
 
-Status: agreed in outline, nothing built yet. Decided: only approved people can create games. Still open: the questions at the end.
+Status: agreed in outline, step 1 built. Decided: only approved people can create games. Still open: the questions at the end.
 
 ## The idea
 
@@ -134,7 +134,7 @@ The site can currently email only your own inbox, because Resend sends to other 
 Each step is a separate pull request into `master` that leaves the tests passing. 1.0 stays live throughout.
 
 0. **Before anything else:** set Netlify's production branch to `release/1.0`. Until then, anything merged into `master` goes live.
-1. **Groundwork.** Split the page's single file into parts, and give 2.0 its own storage with test data kept apart. Nothing visible changes.
+1. **Groundwork (built, waiting for step 0 to be merged).** Split the page's single file into parts, and give 2.0 its own storage with test data kept apart. Nothing visible changes.
 2. **Many games.** Game codes and links, settings per game, and the current rules working inside each game.
 3. **Accounts.** Firebase sign-in, asking for and giving approval, creating games, "My games" and manager permissions. The host code is removed.
 4. **Joining.** Name or account, remembering the browser for names, and freeing a name.

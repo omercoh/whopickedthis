@@ -8,6 +8,7 @@ import { handle } from '../netlify/functions/lib/game.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 const store = memoryStore();
 const port = Number(process.env.PORT || 8888);
 
@@ -37,8 +38,11 @@ http.createServer(async (req, res) => {
     return res.end(JSON.stringify(data));
   }
   try {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(await readFile(path.join(root, 'index.html')));
+    // URL has already resolved any "..", so this can't leave public/
+    const file = url.pathname === '/' ? '/index.html' : url.pathname;
+    const content = await readFile(path.join(root, file));
+    res.writeHead(200, { 'content-type': `${TYPES[path.extname(file)] ?? 'application/octet-stream'}; charset=utf-8` });
+    res.end(content);
   } catch {
     res.writeHead(404).end('Not found');
   }
