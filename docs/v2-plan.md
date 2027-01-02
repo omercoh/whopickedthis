@@ -1,18 +1,18 @@
 # Version 2.0 plan
 
-Status: proposal, nothing built yet. The questions at the end need an answer first.
+Status: agreed in outline, nothing built yet. Decided: only approved people can create games. Still open: the questions at the end.
 
 ## The idea
 
-Anyone can sign in and create a game. They become that game's **manager**: they choose its settings, get a link, and send it to the players, who land directly in that game. Many games can run at the same time without seeing each other.
+Anyone can sign in and ask to create games. Once the site owner approves them, they can create as many as they need, and become the **manager** of each: they choose its settings, get a link, and send it to the players, who land directly in that game. Many games can run at the same time without seeing each other.
 
 ## Who can do what
 
 | | Signs in | Can do |
 |---|---|---|
 | **Player** | Only if the game requires it | Pick songs, guess and see results in games they have the link to |
-| **Manager** | Always | Everything the host does today, in their own games only |
-| **Site owner** (you) | Always | Connect Spotify, see and remove any game, block an account |
+| **Manager** | Always, and approved by the site owner | Everything the host does today, in their own games only |
+| **Site owner** (you) | Always | Approve managers, connect Spotify, see and remove any game, block an account |
 
 The host code goes away. The site owner is recognised by their account, set in Netlify.
 
@@ -21,10 +21,17 @@ The host code goes away. The site owner is recognised by their account, set in N
 **Manager**
 
 1. Opens the site, chooses "Create a game" and signs in with Google or with email and password.
-2. Names the game and chooses its settings. Everything has a default, so a name is enough.
-3. Gets a link such as `/g/k7m2xq9p`, with buttons to copy it or share it on WhatsApp.
-4. Runs the game from a page like today's host page.
-5. Finds all their games, running and finished, under "My games".
+2. The first time, asks for approval with one button and a short note about who they are. The page says it is waiting, and opens up by itself once approved.
+3. Names the game and chooses its settings. Everything has a default, so a name is enough.
+4. Gets a link such as `/g/k7m2xq9p`, with buttons to copy it or share it on WhatsApp.
+5. Runs the game from a page like today's host page.
+6. Finds all their games, running and finished, under "My games".
+
+**Site owner**
+
+1. Gets an email when someone asks to create games. This works without a domain, because it goes to your own inbox.
+2. Approves or declines on the site owner page. Approval can be taken back; that person's running games continue, but they can't create new ones.
+3. Can also send an invitation link that approves whoever signs in with it first, for friends you already know.
 
 **Player**
 
@@ -73,6 +80,7 @@ games/<game>/meta               settings, stage, manager, co-managers
 games/<game>/players/<player>   name, songs, account or browser
 games/<game>/guesses/<player>   answers, by player id
 games/<game>/results/<result>   one per ending, for the PDF
+users/<account>/profile         approved, waiting or blocked
 users/<account>/games/<game>    what "My games" lists
 playlists/<playlist>
 site/spotify
@@ -84,11 +92,11 @@ Answers will point to a player's id and not their name, so players can be rename
 
 ### Spotify: everything stays in your account
 
-Spotify limits an app like this to 5 connected Spotify users, and its owner needs Premium. Managers therefore can't connect their own accounts. All playlists are created in yours, as today. This has three consequences:
+Spotify limits an app like this to 5 connected Spotify users, and its owner needs Premium. Managers therefore can't connect their own accounts. All playlists are created in yours, as today. This has these consequences:
 
-- Strangers' game names would appear on your public Spotify profile. Managers' playlists will therefore get a neutral name with the date and game code, and the game's name only if you allow that manager.
+- The names managers give their games appear on your public Spotify profile, as today. That is one more reason to approve managers.
 - All games share one limit on searches. The server will remember recent searches and limit each visitor.
-- **The biggest risk of 2.0:** Spotify's developer rules say not to build games or quizzes. That was a small risk for a private party game and is a larger one for a public site. Spotify could switch off the app's access, and with it song search, song links and playlists. All Spotify code will stay in one place so another source could replace it, but there is no equal replacement for the playlists.
+- **The biggest risk of 2.0:** Spotify's developer rules say not to build games or quizzes. Approving managers keeps the site small and among people you know, which lowers the risk but doesn't remove it. Spotify could switch off the app's access, and with it song search, song links and playlists. All Spotify code will stay in one place so another source could replace it, but there is no equal replacement for the playlists.
 
 ### Email
 
@@ -96,7 +104,7 @@ The site can currently email only your own inbox, because Resend sends to other 
 
 ### Protection
 
-- Every manager action checks on the server that the account manages that game.
+- Creating a game checks on the server that the account is approved, and every manager action that it manages that game.
 - Game codes are random and can't be guessed in practice.
 - Each manager can have up to 5 unfinished games, and repeated requests from one visitor are slowed down.
 - Email addresses stay in Firebase. The game stores only an account id and the name shown to others.
@@ -128,13 +136,13 @@ Each step is a separate pull request into `master` that leaves the tests passing
 0. **Before anything else:** set Netlify's production branch to `release/1.0`. Until then, anything merged into `master` goes live.
 1. **Groundwork.** Split the page's single file into parts, and give 2.0 its own storage with test data kept apart. Nothing visible changes.
 2. **Many games.** Game codes and links, settings per game, and the current rules working inside each game.
-3. **Accounts.** Firebase sign-in, creating games, "My games" and manager permissions. The host code is removed.
+3. **Accounts.** Firebase sign-in, asking for and giving approval, creating games, "My games" and manager permissions. The host code is removed.
 4. **Joining.** Name or account, remembering the browser for names, and freeing a name.
-5. **Site owner page.** Spotify connection, list of games, blocking, limits and automatic clean-up.
+5. **Site owner page.** Invitation links, Spotify connection, list of games, blocking, limits and automatic clean-up.
 6. **Extras.** Co-managers, play again, QR code, privacy page.
 7. **Release.** Try it with a few friends, bring the 1.0 archive into your account, then switch the live site.
 
-**Tests to add:** one game can never read or change another, a manager can't manage someone else's game, a forged or expired sign-in is refused, and a full game in both joining modes and both languages.
+**Tests to add:** one game can never read or change another, a manager can't manage someone else's game, someone who isn't approved can't create one, a forged or expired sign-in is refused, and a full game in both joining modes and both languages.
 
 ## Moving from 1.0
 
@@ -145,9 +153,7 @@ Each step is a separate pull request into `master` that leaves the tests passing
 ## Questions for you
 
 1. **Firebase:** is a new project all right, or do you want to use an existing one? *Suggested: new.*
-2. **Spotify:** is the risk above acceptable for a public site, with all playlists in your account? *If not, 2.0 could be open only to managers you approve.*
-3. **Who can create games at first?** *Suggested: only people you approve while testing, then anyone.*
-4. **A domain:** do you want to buy one? *Needed only for emailing results to managers.*
+2. **A domain:** do you want to buy one? *Needed only for emailing results to managers.*
 
 ## Sources
 
