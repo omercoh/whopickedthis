@@ -3,20 +3,18 @@
 import { local } from './storage.js';
 import { t } from './lang.js';
 import { app, $, $$, esc, safeUrl, nk, toast, askConfirm, setBusy, showError } from './dom.js';
-import { api } from './api.js';
+import { api, gameCode } from './api.js';
 import { listenRowHtml, songLabel, playlistLinkHtml, songBoxesHtml, chosenLinks, handleSongSearchInput, handleSongResultClick } from './songs.js';
-import { stopPoll, startPoll, setView, topbar, gameLabelHtml, updateGameLabel, langRowHtml, STATUS_TEXT, NICK_ATTRS } from './view.js';
+import { stopPoll, startPoll, setView, topbar, heroHtml, gameLabelHtml, updateGameLabel, langRowHtml, STATUS_TEXT, NICK_ATTRS } from './view.js';
+import { renderNoGame } from './home.js';
 
 export function renderHome() {
   current = null;
   const saved = local.get('wpt-name') || '';
   setView(`
     ${langRowHtml()}
-    <section class="hero">
-      <div class="disc" aria-hidden="true"></div>
-      <h1>${t('של מי של מי?')}</h1>
-      <p>${t('כולם בחרו שירים בסתר. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.')}</p>
-    </section>
+    ${heroHtml()}
+    <div style="margin-top:18px">${gameLabelHtml({})}</div>
     <form id="name-form" class="stack" style="margin-top:22px" autocomplete="off">
       <div>
         <label for="player-nick">${t('השם שלך')}</label>
@@ -37,8 +35,8 @@ export function renderHome() {
   };
   api('/status').then((s) => {
     const pill = $('#pill');
-    if (pill) { pill.textContent = t(STATUS_TEXT[s.status] || ''); pill.hidden = false; }
-  }).catch(() => {});
+    if (pill) { pill.textContent = t(STATUS_TEXT[s.status] || ''); pill.hidden = false; updateGameLabel(s); }
+  }).catch((err) => { if (err.status === 404 && !location.hash) renderNoGame(); });
 }
 
 async function enterAs(name) {
@@ -137,7 +135,7 @@ function wireHome() {
 
 /* ---------- player: quiz ---------- */
 function renderQuiz(d) {
-  const draftKey = 'wpt-draft:' + nk(d.name);
+  const draftKey = `wpt-draft:${gameCode}:${nk(d.name)}`;
   const validNames = new Set(d.players);
   const validIds = new Set(d.songs.map((s) => s.id));
   let draft = {};

@@ -2,6 +2,12 @@
   publish = "public"
   functions = "netlify/functions"
 
+# A game's link opens the page, which then finds the game by its code.
+[[redirects]]
+  from = "/g/*"
+  to = "/index.html"
+  status = 200
+
 # The archive PDF needs these packages' data and font files at runtime.
 [functions]
   external_node_modules = ["pdfkit", "dejavu-fonts-ttf"]

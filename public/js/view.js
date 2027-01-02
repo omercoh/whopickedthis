@@ -29,6 +29,12 @@ export const topbar = (name) => `${langRowHtml()}
     ${name ? `<span class="small muted">${t('משחקים בתור {0}', `<strong>${esc(name)}</strong>`)} · <button class="linkbtn" data-action="home">${t('החלפה')}</button></span>` : ''}
   </div>`;
 
+export const heroHtml = () => `<section class="hero">
+  <div class="disc" aria-hidden="true"></div>
+  <h1>${t('של מי של מי?')}</h1>
+  <p>${t('כולם בחרו שירים בסתר. תשמעו את כולם, ואז תתאימו כל שיר לאדם שבחר אותו.')}</p>
+</section>`;
+
 // Shown on every player page; kept up to date by the page's polling.
 export const gameLabelHtml = (d) => `<p class="game-label" id="game-label" ${d.gameName ? '' : 'hidden'}>${esc(d.gameName)}</p>`;
 export function updateGameLabel(d) {

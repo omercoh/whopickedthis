@@ -39,7 +39,7 @@ http.createServer(async (req, res) => {
   }
   try {
     // URL has already resolved any "..", so this can't leave public/
-    const file = url.pathname === '/' ? '/index.html' : url.pathname;
+    const file = url.pathname === '/' || url.pathname.startsWith('/g/') ? '/index.html' : url.pathname;
     const content = await readFile(path.join(root, file));
     res.writeHead(200, { 'content-type': `${TYPES[path.extname(file)] ?? 'application/octet-stream'}; charset=utf-8` });
     res.end(content);
