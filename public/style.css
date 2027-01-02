@@ -216,7 +216,7 @@ dialog .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 1
 .entry .link.entry-song .song-title-row { min-width: 0; }
 .entry .link.entry-song .song-title { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .entry .link.entry-song .thumb { width: 32px; height: 32px; }
-.game-open { background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.game-open { display: block; text-decoration: none; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .game-open:hover .who { text-decoration: underline; }
 @media (max-width: 560px) { .game-row { grid-template-columns: 1fr; } }
 .split-lists { display: grid; gap: 24px; }

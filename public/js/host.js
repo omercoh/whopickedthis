@@ -2,25 +2,13 @@
 
 import { chosenLang, uiLang, t, serverText, FLAG_CANADA, FLAG_ISRAEL, chooseLang } from './lang.js';
 import { app, $, $$, esc, safeUrl, nk, byName, toast, askConfirm, setBusy } from './dom.js';
-import { adminCode, setAdminCode, api } from './api.js';
-import { songLabel, songTitleHtml, playlistName, playlistLinkHtml, songBoxesHtml, chosenLinks, handleSongSearchInput, handleSongResultClick } from './songs.js';
+import { adminCode, setAdminCode, api, gameCode } from './api.js';
+import { songLabel, songTitleHtml, playlistLinkHtml, songBoxesHtml, chosenLinks, handleSongSearchInput, handleSongResultClick } from './songs.js';
 import { stopPoll, startPoll, setView, langRowHtml, STATUS_TEXT, NICK_ATTRS } from './view.js';
 import { showPodium } from './podium.js';
+import { renderSite } from './home.js';
 
-export const admin = { data: null, sig: '', tab: null, editing: null, spotify: null, playlists: null, editingPlaylist: null, archive: null, openGame: null, editingGame: null, reveal: false, showSongs: false, playlistError: '', namingCurrent: false };
-
-async function loadPlaylistsTab() {
-  try {
-    const [status, list] = await Promise.all([
-      api('/admin/spotify/status', { admin: true }),
-      api('/admin/playlists', { admin: true }),
-    ]);
-    admin.spotify = status;
-    admin.playlists = list.playlists;
-  } catch (err) {
-    toast(err.message);
-  }
-}
+export const admin = { data: null, sig: '', tab: null, editing: null, archive: null, openGame: null, editingGame: null, reveal: false, showSongs: false, playlistError: '', namingCurrent: false };
 
 async function loadArchiveTab() {
   try {
@@ -51,7 +39,7 @@ export function renderAdminLogin(message = '') {
   app.onsubmit = async (e) => {
     e.preventDefault();
     setAdminCode($('#code').value);
-    await renderAdmin();
+    await (gameCode ? renderAdmin() : renderSite());
   };
 }
 
@@ -71,7 +59,7 @@ export async function renderAdmin() {
   startPoll(() => refreshAdmin(false), 5000);
 }
 
-const isTyping = () => {
+export const isTyping = () => {
   const a = document.activeElement;
   return (a && app.contains(a) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName))
     // a half-filled song form, even right after clicking a search result
@@ -87,7 +75,6 @@ async function refreshAdmin(force) {
   admin.sig = sig;
   admin.data = d;
   if (!admin.tab) admin.tab = d.status === 'setup' ? 'players' : 'picks';
-  if (admin.tab === 'playlists' && !admin.playlists) await loadPlaylistsTab();
   if (admin.tab === 'archive') await loadArchiveTab();
   drawAdmin();
 }
@@ -127,11 +114,12 @@ export function drawAdmin() {
     ${langRowHtml()}
     <div class="bar">
       <a class="brand" href="#">${t('של מי של מי?')}</a>
-      <span class="small"><button class="linkbtn" data-action="copy">${t('העתקת קישור לשחקנים')}</button> · <button class="linkbtn" data-action="signout">${t('התנתקות')}</button></span>
+      <span class="small"><a class="linkbtn" href="/#admin">${t('כל המשחקים')}</a> · <button class="linkbtn" data-action="signout">${t('התנתקות')}</button></span>
     </div>
     <section class="panel statusbar">
       <div>${currentNameHtml(d)}<span class="pill">${statusLabel}</span><p class="small muted" style="margin:8px 0 0">${esc(hint)}</p></div>
       <div class="actions">${actions}</div>
+      ${inviteHtml(d)}
       ${status === 'live' ? currentPlaylistHtml(d) : ''}
       ${songsPerPlayerHtml(d)}
       ${defaultLangHtml(d)}
@@ -139,16 +127,25 @@ export function drawAdmin() {
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" data-action="tab" data-tab="players" aria-selected="${admin.tab === 'players'}">${t('שחקנים ושירים')}</button>
       <button class="tab" role="tab" data-action="tab" data-tab="picks" aria-selected="${admin.tab === 'picks'}">${t('התאמות')}</button>
-      <button class="tab" role="tab" data-action="tab" data-tab="playlists" aria-selected="${admin.tab === 'playlists'}">${t('פלייליסטים')}</button>
-      <button class="tab" role="tab" data-action="tab" data-tab="archive" aria-selected="${admin.tab === 'archive'}">${t('ארכיון משחקים')}</button>
+      <button class="tab" role="tab" data-action="tab" data-tab="archive" aria-selected="${admin.tab === 'archive'}">${t('ארכיון המשחק')}</button>
     </div>
-    <div id="tabbody">${{ players: playersTab, picks: picksTab, playlists: playlistsTab, archive: archiveTab }[admin.tab](d)}</div>
+    <div id="tabbody">${{ players: playersTab, picks: picksTab, archive: archiveTab }[admin.tab](d)}</div>
     <p id="error" class="error" role="alert"></p>
   `, { wide: true, title: t('תצוגת מנחה') });
   app.onclick = adminClick;
   app.onsubmit = adminSubmit;
   app.oninput = handleSongSearchInput;
   window.scrollTo(0, scrollY);
+}
+
+const playersLink = () => `${location.origin}/g/${gameCode}`;
+
+function inviteHtml(d) {
+  const message = t('הצטרפו למשחק {0}: {1}', d.gameName || t('של מי של מי?'), playersLink());
+  return `<div class="default-lang"><div><strong>${t('הקישור לשחקנים')}</strong>
+    <p class="small muted" dir="ltr">${esc(playersLink())}</p></div>
+    <div class="actions"><button class="btn ghost sm" type="button" data-action="copy">${t('העתקת קישור')}</button>
+    <a class="btn ghost sm" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer">${t('שליחה בוואטסאפ')}</a></div></div>`;
 }
 
 function songsPerPlayerHtml(d) {
@@ -162,7 +159,7 @@ function songsPerPlayerHtml(d) {
 
 function defaultLangHtml(d) {
   const option = (lang, flag, label) => `<button class="lang-btn" type="button" lang="${lang}" data-action="default-lang" data-value="${lang}" aria-pressed="${d.defaultLang === lang}">${flag}<span>${label}</span></button>`;
-  return `<div class="default-lang"><div><strong id="default-lang-label">${t('שפת האתר כברירת מחדל')}</strong>
+  return `<div class="default-lang"><div><strong id="default-lang-label">${t('שפת המשחק כברירת מחדל')}</strong>
     <p class="small muted">${t('למי שעוד לא בחר שפה בעצמו, וגם לקובץ ה-PDF, למייל ולפלייליסטים חדשים.')}</p></div>
     <div class="actions" role="group" aria-labelledby="default-lang-label">${option('he', FLAG_ISRAEL, 'עברית')}${option('en', FLAG_CANADA, 'English')}</div></div>`;
 }
@@ -300,44 +297,7 @@ function picksTab(d) {
   </div>`;
 }
 
-function playlistsTab() {
-  const sp = admin.spotify;
-  const connectPanel = !sp
-    ? `<p class="muted">${t('טוען…')}</p>`
-    : sp.connected
-      ? `<div class="panel"><p>${t('מחובר/ת לספוטיפיי כ־{0}. משחקים חדשים יקבלו פלייליסט אוטומטית.', `<strong>${esc(sp.displayName)}</strong>`)}</p>
-         <button class="btn ghost sm" data-action="spotify-disconnect">${t('ניתוק')}</button></div>`
-      : `<div class="panel"><p class="muted">${t('חברו חשבון ספוטיפיי כדי שכל משחק ייצור פלייליסט אוטומטית עם כל השירים.')}</p>
-         <a class="btn" href="/api/spotify/connect?code=${encodeURIComponent(adminCode)}">${t('התחברות לספוטיפיי')}</a></div>`;
-
-  const list = admin.playlists || [];
-  const rows = list.map((p) => {
-    if (admin.editingPlaylist === p.id) {
-      return `<li class="entry"><form data-form="playlist-rename" data-id="${esc(p.id)}">
-        <div><label for="playlist-name">${t('שם הפלייליסט')}</label><input id="playlist-name" name="name" maxlength="100" required value="${esc(p.name)}" dir="auto"></div>
-        <div class="actions"><button class="btn sm" type="submit">${t('שמירה')}</button>
-        <button class="btn ghost sm" type="button" data-action="cancel-playlist-edit">${t('ביטול')}</button></div></form></li>`;
-    }
-    const created = formatDate(p.createdAt, { dateStyle: uiLang === 'en' ? 'medium' : 'short' });
-    return `<li class="entry"><div><span class="who">${esc(playlistName(p))}</span>
-      <span class="link">${t('{0} שירים · נוצר ב-{1}', p.trackCount, created)}</span></div>
-      <div class="actions">
-        <a class="btn ghost sm" href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">${t('פתיחה')}</a>
-        <button class="btn ghost sm" type="button" data-action="copy-playlist" data-url="${esc(p.url)}">${t('העתקת קישור')}</button>
-        <button class="btn ghost sm" type="button" data-action="rename-playlist" data-id="${esc(p.id)}">${t('שינוי שם')}</button>
-        <button class="btn ghost danger sm" type="button" data-action="delete-playlist" data-id="${esc(p.id)}">${t('מחיקה')}</button>
-      </div></li>`;
-  }).join('');
-
-  return `<div class="stack">${connectPanel}
-    <div>
-      <h3>${t('היסטוריית פלייליסטים')}</h3>
-      <ul class="entry-list">${rows || `<li class="muted">${t('עדיין אין פלייליסטים. הם ייווצרו אוטומטית כשמשחק מתחיל, אם החשבון מחובר.')}</li>`}</ul>
-    </div>
-  </div>`;
-}
-
-const formatDate = (ms, opts) => new Date(ms).toLocaleString(uiLang === 'en' ? 'en-GB' : 'he-IL', opts);
+export const formatDate = (ms, opts) => new Date(ms).toLocaleString(uiLang === 'en' ? 'en-GB' : 'he-IL', opts);
 const gameDate = (g) => formatDate(g.endedAt, { dateStyle: uiLang === 'en' ? 'medium' : 'short', timeStyle: 'short' });
 
 function byPicker(songs) {
@@ -366,7 +326,7 @@ function archiveTab() {
   const open = games.find((g) => g.id === admin.openGame);
   if (open) {
     return `<div class="stack">
-      <button class="linkbtn" type="button" data-action="close-game">${t('חזרה לכל המשחקים')}</button>
+      <button class="linkbtn" type="button" data-action="close-game">${t('חזרה לארכיון')}</button>
       ${admin.editingGame === open.id ? `<div class="entry">${renameForm(open)}</div>` : `<div class="statusbar">
         <div><h3>${open.name ? esc(open.name) : t('המשחק מ־{0}', esc(gameDate(open)))}</h3>
         ${open.name ? `<p class="small muted" style="margin:6px 0 0">${esc(gameDate(open))}</p>` : ''}</div>${buttons(open)}</div>`}
@@ -417,18 +377,6 @@ async function mutate(fn, okMsg) {
   }
 }
 
-async function mutatePlaylists(fn, okMsg) {
-  try {
-    await fn();
-    await loadPlaylistsTab();
-    drawAdmin();
-    if (okMsg) toast(okMsg);
-  } catch (err) {
-    if (err.status === 401) { setAdminCode(''); return renderAdminLogin(err.message); }
-    toast(err.message);
-  }
-}
-
 const unsavedNote = () => (admin.data.status === 'live' ? ` ${t('המשחק הזה לא הסתיים, ולכן הוא לא יישמר בארכיון.')}` : '');
 
 async function adminClick(e) {
@@ -439,7 +387,6 @@ async function adminClick(e) {
   const name = el.dataset.name;
   if (act === 'tab') {
     admin.tab = el.dataset.tab; admin.editing = null; admin.openGame = null; admin.editingGame = null;
-    if (admin.tab === 'playlists' && !admin.playlists) await loadPlaylistsTab();
     if (admin.tab === 'archive') await loadArchiveTab();
     drawAdmin();
   }
@@ -447,7 +394,7 @@ async function adminClick(e) {
   else if (act === 'cancel-edit') { admin.editing = null; drawAdmin(); }
   else if (act === 'signout') { setAdminCode(''); stopPoll(); renderAdminLogin(); }
   else if (act === 'copy') {
-    const link = location.origin + location.pathname;
+    const link = playersLink();
     try { await navigator.clipboard.writeText(link); toast(t('קישור השחקנים הועתק')); }
     catch { window.prompt(t('העתיקו את קישור השחקנים הזה:'), link); }
   }
@@ -512,13 +459,13 @@ async function adminClick(e) {
   else if (act === 'game-pdf') { downloadGamePdf(el); }
   else if (act === 'refresh-playlist') {
     setBusy(el, true, t('מעדכנים…'));
-    await mutate(() => api('/admin/games/playlist', { method: 'POST', admin: true, body: { id: el.dataset.id } }).then(() => { admin.playlists = null; }), t('הפלייליסט מוכן'));
+    await mutate(() => api('/admin/games/playlist', { method: 'POST', admin: true, body: { id: el.dataset.id } }), t('הפלייליסט מוכן'));
     setBusy(el, false);
   }
   else if (act === 'current-playlist') {
     setBusy(el, true, t('מעדכנים…'));
     await mutate(() => api('/admin/game-playlist', { method: 'POST', admin: true })
-      .then(() => { admin.playlists = null; admin.playlistError = ''; }, (err) => { admin.playlistError = err.raw ?? err.message; throw err; }), t('הפלייליסט מוכן'));
+      .then(() => { admin.playlistError = ''; }, (err) => { admin.playlistError = err.raw ?? err.message; throw err; }), t('הפלייליסט מוכן'));
     setBusy(el, false);
     if (admin.playlistError && adminCode) drawAdmin();
   }
@@ -540,24 +487,6 @@ async function adminClick(e) {
     const id = el.dataset.id;
     if (await askConfirm({ title: t('למחוק את המשחק לתמיד?'), body: t('רשימת השירים והבוחרים תימחק מהארכיון, ואי אפשר לשחזר אותה. הפלייליסט בספוטיפיי לא יימחק.'), ok: t('מחיקה לתמיד'), danger: true })) {
       mutate(() => api('/admin/games/delete', { method: 'POST', admin: true, body: { id } }).then(() => { admin.openGame = null; }), t('המשחק נמחק'));
-    }
-  }
-  else if (act === 'spotify-disconnect') {
-    if (await askConfirm({ title: t('להתנתק מספוטיפיי?'), body: t('במשחקים הבאים לא ייווצר פלייליסט אוטומטית עד שתתחברו מחדש.'), ok: t('ניתוק'), danger: true })) {
-      mutatePlaylists(() => api('/admin/spotify/disconnect', { method: 'POST', admin: true }), t('התנתקתם מספוטיפיי'));
-    }
-  }
-  else if (act === 'copy-playlist') {
-    const url = el.dataset.url;
-    try { await navigator.clipboard.writeText(url); toast(t('קישור הפלייליסט הועתק')); }
-    catch { window.prompt(t('העתיקו את קישור הפלייליסט:'), url); }
-  }
-  else if (act === 'rename-playlist') { admin.editingPlaylist = el.dataset.id; drawAdmin(); const i = $('#playlist-name'); if (i) i.focus(); }
-  else if (act === 'cancel-playlist-edit') { admin.editingPlaylist = null; drawAdmin(); }
-  else if (act === 'delete-playlist') {
-    const id = el.dataset.id;
-    if (await askConfirm({ title: t('למחוק את הפלייליסט?'), body: t('הוא יוסר מהיסטוריית הפלייליסטים, וגם מספוטיפיי אם עדיין מחוברים.'), ok: t('מחיקה'), danger: true })) {
-      mutatePlaylists(() => api('/admin/playlists/delete', { method: 'POST', admin: true, body: { id } }), t('הפלייליסט נמחק'));
     }
   }
 }
@@ -602,15 +531,5 @@ function adminSubmit(e) {
     const body = { id: gameForm.dataset.id, name: new FormData(gameForm).get('name') };
     mutate(() => api('/admin/games/rename', { method: 'POST', admin: true, body }).then(() => { admin.editingGame = null; }), t('שם המשחק עודכן'));
     return;
-  }
-  const playlistForm = e.target.closest('form[data-form="playlist-rename"]');
-  if (playlistForm) {
-    e.preventDefault();
-    const id = playlistForm.dataset.id;
-    const name = new FormData(playlistForm).get('name');
-    mutatePlaylists(
-      () => api('/admin/playlists/rename', { method: 'POST', admin: true, body: { id, name } }).then(() => { admin.editingPlaylist = null; }),
-      t('שם הפלייליסט עודכן'),
-    );
   }
 }

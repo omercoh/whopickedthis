@@ -42,9 +42,26 @@ function fakeMailer({ configured = true, fail = false } = {}) {
   };
 }
 
+// The tests below are about one game and look at its data directly, so here
+// `store` is that game's own space. This is a site whose only game it is.
+function siteWith(store) {
+  const inGame = (key) => key.replace(/^games\/test\//, '');
+  return {
+    get: async (key, options) => (key === 'games/test/info' ? { code: 'test' } : store.get(inGame(key), options)),
+    setJSON: (key, value) => store.setJSON(inGame(key), value),
+    delete: (key) => store.delete(inGame(key)),
+    async list({ prefix }) {
+      const space = prefix.slice(0, prefix.length - inGame(prefix).length);
+      return { blobs: (await store.list({ prefix: inGame(prefix) })).blobs.map(({ key }) => ({ key: space + key })) };
+    },
+  };
+}
+const SITE = /^\/(admin\/)?(spotify|playlists)/;
+
 function client(store, fetchMeta = stubMeta, searchTracks = stubSearch, spotifyApi, origin = ORIGIN, mailer = fakeMailer({ configured: false })) {
+  const root = siteWith(store);
   const call = (method, path, body, adminCode, query) =>
-    handle({ method, path: '/api' + path, body, adminCode, adminSecret: SECRET, fetchMeta, searchTracks, spotifyApi, origin, query, mailer }, store);
+    handle({ method, path: (SITE.test(path) ? '/api' : '/api/g/test') + path, body, adminCode, adminSecret: SECRET, fetchMeta, searchTracks, spotifyApi, origin, query, mailer }, root);
   return {
     call,
     post: (p, b) => call('POST', p, b),
@@ -1049,8 +1066,8 @@ test('the current game has a name that players see and the archive keeps', async
   [game] = await archive(c);
   assert.equal(game.name, 'Three');
 
-  await c.admin('POST', '/status', { status: 'setup' }); // a new round starts unnamed
-  assert.equal(await seen(), null);
+  await c.admin('POST', '/status', { status: 'setup' }); // a new round keeps the game's name
+  assert.equal(await seen(), 'Three');
   await c.admin('POST', '/game-name', { name: 'Next' });
   assert.equal((await archive(c))[0].name, 'Three');
 });

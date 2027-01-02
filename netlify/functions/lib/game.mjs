@@ -2,7 +2,8 @@
 // Storage-agnostic: `store` needs get(key, {type:'json'}), setJSON(key, value),
 // delete(key) and list({prefix}) -> {blobs:[{key}]}  (the @netlify/blobs API).
 //
-// Data layout:
+// Data layout of one game. games.mjs gives each game its own space, and shares
+// playlists/ and spotify-* between all of them:
 //   meta                -> { status: 'setup' | 'live' | 'finished', playlistId?, gameId?, gameName?, archived? }
 //   entries/<nameKey>   -> { name, songs: [{ songId, url, platform, title, artist, image }], createdAt, selfAdded? }
 //                          (one player; before players could have several songs, the single
@@ -10,7 +11,7 @@
 //   guesses/<nameKey>   -> { name, guesses: { [songId]: playerName }, submittedAt }
 //   playlists/<id>      -> { id, url, name, createdAt, trackCount }  (history of every game's playlist)
 //   games/<id>          -> { id, name?, endedAt, playlistId, songs: [{ n, name, url, platform, title, artist, image }], emailedAt }
-//                          (archive of finished games; no guesses or scores)
+//                          (this game's endings; no guesses or scores)
 //   settings            -> { defaultLang: 'he' | 'en', songsPerPlayer }  (kept when a game is reset)
 //   spotify-auth        -> { refreshToken, userId, displayName, connectedAt }  (one connected account)
 //   spotify-oauth-state -> { state, createdAt }  (single-use CSRF token for the connect flow)
@@ -22,6 +23,7 @@ import { SpotifyNotConfiguredError } from './spotify-errors.mjs';
 import { isShortLink, isSpotifyLink } from './spotify-links.mjs';
 import * as spotify from './spotify-playlist.mjs';
 import * as gameMailer from './email.mjs';
+import { gameStore, gameExists, createGame, listGames, removeGame } from './games.mjs';
 import { playlistLang, playlistText } from './game-format.mjs';
 
 export class HttpError extends Error {
@@ -428,7 +430,7 @@ async function adminRenameGame(store, body) {
   return { ok: true };
 }
 
-// The site's language for people who haven't picked one themselves. The PDF,
+// The game's language for people who haven't picked one themselves. The PDF,
 // the email and new playlists are written in it too.
 const getSettings = async (store) => ({ defaultLang: 'he', songsPerPlayer: 1, ...(await store.get('settings', { type: 'json' })) });
 const getDefaultLang = async (store) => (await getSettings(store)).defaultLang;
@@ -470,7 +472,7 @@ async function adminNameCurrentGame(store, body) {
 async function adminRefreshGamePlaylist(store, body, spotifyApi) {
   const game = await getArchivedGame(store, body?.id);
   if (!(await getSpotifyAuth(store))) {
-    throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בלשונית ״פלייליסטים״ ונסו שוב.');
+    throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בעמוד ״כל המשחקים״ ונסו שוב.');
   }
   if (!(await spotifyTrackUris(game.songs, spotifyApi)).length) {
     throw new HttpError(400, 'אין במשחק הזה שירים מספוטיפיי, אז אי אפשר ליצור לו פלייליסט.');
@@ -500,8 +502,8 @@ async function adminRefreshGamePlaylist(store, body, spotifyApi) {
     console.warn('refreshing the playlist failed', err?.message || err);
     const code = err?.spotifyStatus ? ` (שגיאה ${err.spotifyStatus} מספוטיפיי)` : '';
     throw new HttpError(502, (record && !shared
-      ? 'עדכון הפלייליסט נכשל. אם הוא שייך לחשבון ספוטיפיי אחר, מחקו אותו בלשונית ״פלייליסטים״ ונסו שוב.'
-      : 'יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בלשונית ״פלייליסטים״.') + code);
+      ? 'עדכון הפלייליסט נכשל. אם הוא שייך לחשבון ספוטיפיי אחר, מחקו אותו בעמוד ״כל המשחקים״ ונסו שוב.'
+      : 'יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בעמוד ״כל המשחקים״.') + code);
   }
 }
 
@@ -511,7 +513,7 @@ async function adminCurrentPlaylist(store, spotifyApi) {
   const meta = await getMeta(store);
   if (meta.status !== 'live') throw new HttpError(409, 'אפשר ליצור פלייליסט מכאן רק כשהחידון פעיל.');
   if (!(await getSpotifyAuth(store))) {
-    throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בלשונית ״פלייליסטים״ ונסו שוב.');
+    throw new HttpError(409, 'ספוטיפיי לא מחובר. התחברו בעמוד ״כל המשחקים״ ונסו שוב.');
   }
   const entries = await loadSongs(store);
   if (!(await spotifyTrackUris(entries, spotifyApi)).length) {
@@ -533,7 +535,7 @@ async function adminCurrentPlaylist(store, spotifyApi) {
   } catch (err) {
     console.warn('creating the playlist failed', err?.message || err);
     const code = err?.spotifyStatus ? ` (שגיאה ${err.spotifyStatus} מספוטיפיי)` : '';
-    throw new HttpError(502, `יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בלשונית ״פלייליסטים״.${code}`);
+    throw new HttpError(502, `יצירת הפלייליסט נכשלה. נסו שוב, או התחברו מחדש לספוטיפיי בעמוד ״כל המשחקים״.${code}`);
   }
 }
 
@@ -848,7 +850,7 @@ async function adminSetStatus(store, body, spotifyApi, mailer) {
     await ensureArchived(store, mailer);
     await clearGuesses(store);
     await clearSongs(store);
-    await store.setJSON('meta', { status: next, playlistId: null });
+    await store.setJSON('meta', { status: next, playlistId: null, gameName: meta.gameName ?? null });
     return { ok: true, status: next };
   } else {
     throw new HttpError(409, 'השינוי הזה לא אפשרי מהמצב הנוכחי.');
@@ -864,10 +866,25 @@ async function adminResetGuess(store, body) {
 
 async function adminNewGame(store, mailer) {
   await ensureArchived(store, mailer);
+  const { gameName = null } = await getMeta(store);
   const { blobs } = await store.list({ prefix: 'entries/' });
   await Promise.all(blobs.map((b) => store.delete(b.key)));
   await clearGuesses(store);
-  await store.setJSON('meta', { status: 'setup' });
+  await store.setJSON('meta', { status: 'setup', gameName });
+  return { ok: true };
+}
+
+// ---------- all games ----------
+
+async function adminCreateGame(store, body) {
+  const lang = body?.lang === 'en' ? 'en' : 'he';
+  return { code: await createGame(store, { name: cleanGameName(body?.name), lang }) };
+}
+
+async function adminRemoveGame(store, body) {
+  const code = String(body?.code ?? '');
+  if (!/^[a-z0-9]+$/.test(code)) throw new HttpError(400, 'חסר מזהה משחק.');
+  await removeGame(store, code);
   return { ok: true };
 }
 
@@ -963,62 +980,81 @@ async function adminDeletePlaylist(store, body, spotifyApi) {
 
 // ---------- router ----------
 
+// What belongs to the site and not to one game.
+async function siteRoute(route, { body, query, origin, adminSecret, spotifyApi }, store) {
+  switch (route) {
+    case 'GET /spotify/connect': return redirect(await spotifyConnectUrl(store, query?.code, adminSecret, origin, spotifyApi));
+    case 'GET /spotify/callback': return redirect(await spotifyCallback(store, query, origin, spotifyApi));
+    case 'GET /admin/all-games': return ok({ games: await listGames(store) });
+    case 'POST /admin/all-games/create': return ok(await adminCreateGame(store, body));
+    case 'POST /admin/all-games/remove': return ok(await adminRemoveGame(store, body));
+    case 'GET /admin/spotify/status': return ok(await spotifyStatus(store));
+    case 'POST /admin/spotify/disconnect': return ok(await spotifyDisconnect(store));
+    case 'GET /admin/playlists': return ok(await adminListPlaylists(store));
+    case 'POST /admin/playlists/rename': return ok(await adminRenamePlaylist(store, body, spotifyApi));
+    case 'POST /admin/playlists/delete': return ok(await adminDeletePlaylist(store, body, spotifyApi));
+    default: throw new HttpError(404, 'הנתיב לא נמצא.');
+  }
+}
+
+// What belongs to one game, at /api/g/<code>/... `store` is that game's space.
+async function gameRoute(route, { body, query, fetchMeta, searchTracks, spotifyApi, mailer }, store) {
+  switch (route) {
+    case 'GET /status': {
+      const meta = await getMeta(store);
+      const { blobs } = await store.list({ prefix: 'entries/' });
+      return ok({ status: meta.status, gameName: meta.gameName ?? null, count: blobs.length, defaultLang: await getDefaultLang(store) });
+    }
+    case 'GET /search-songs': return ok(await searchSongs(query?.q, searchTracks));
+    case 'POST /login': return ok(await login(store, body));
+    case 'POST /join': return ok(await join(store, body, fetchMeta, spotifyApi));
+    case 'POST /submit': return ok(await submit(store, body, mailer));
+    case 'GET /admin/overview': return ok(await adminOverview(store));
+    case 'POST /admin/game-name': return ok(await adminNameCurrentGame(store, body));
+    case 'POST /admin/songs-per-player': return ok(await adminSetSongsPerPlayer(store, body));
+    case 'POST /admin/default-language': return ok(await adminSetDefaultLang(store, body, spotifyApi));
+    case 'POST /admin/game-playlist': return ok(await adminCurrentPlaylist(store, spotifyApi));
+    case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta, spotifyApi));
+    case 'POST /admin/entry/song': return ok(await adminChangeSong(store, body, fetchMeta, spotifyApi));
+    case 'POST /admin/entry/delete': return ok(await adminDeleteEntry(store, body));
+    case 'POST /admin/status': return ok(await adminSetStatus(store, body, spotifyApi, mailer));
+    case 'POST /admin/reset-guess': return ok(await adminResetGuess(store, body));
+    case 'POST /admin/new-game': return ok(await adminNewGame(store, mailer));
+    case 'GET /admin/games': return ok(await adminListGames(store, mailer));
+    case 'GET /admin/games/pdf': return { status: 200, pdf: await adminGamePdf(store, query) };
+    case 'POST /admin/games/email': return ok(await adminEmailGame(store, body, mailer));
+    case 'POST /admin/games/rename': return ok(await adminRenameGame(store, body));
+    case 'POST /admin/games/playlist': return ok(await adminRefreshGamePlaylist(store, body, spotifyApi));
+    case 'POST /admin/games/delete': return ok(await adminDeleteGame(store, body));
+    default: throw new HttpError(404, 'הנתיב לא נמצא.');
+  }
+}
+
 export async function handle(
   {
     method,
     path,
-    body,
-    query,
-    origin,
     adminCode,
     adminSecret,
     fetchMeta = fetchSongMeta,
     searchTracks = searchSpotifyTracks,
     spotifyApi = spotify,
     mailer = gameMailer,
+    ...request // body, query, origin
   },
   store,
 ) {
   try {
-    const p = path.replace(/^\/api/, '').replace(/\/+$/, '') || '/';
+    const [, code, rest] = path.replace(/^\/api/, '').match(/^(?:\/g\/([^/]+))?(.*?)\/*$/);
+    const p = rest || '/';
     if (p.startsWith('/admin/')) requireAdmin(adminCode, adminSecret);
-    const route = `${method} ${p}`;
-    switch (route) {
-      case 'GET /status': {
-        const meta = await getMeta(store);
-        const { blobs } = await store.list({ prefix: 'entries/' });
-        return ok({ status: meta.status, count: blobs.length, defaultLang: await getDefaultLang(store) });
-      }
-      case 'GET /search-songs': return ok(await searchSongs(query?.q, searchTracks));
-      case 'POST /login': return ok(await login(store, body));
-      case 'POST /join': return ok(await join(store, body, fetchMeta, spotifyApi));
-      case 'POST /submit': return ok(await submit(store, body, mailer));
-      case 'GET /spotify/connect': return redirect(await spotifyConnectUrl(store, query?.code, adminSecret, origin, spotifyApi));
-      case 'GET /spotify/callback': return redirect(await spotifyCallback(store, query, origin, spotifyApi));
-      case 'GET /admin/overview': return ok(await adminOverview(store));
-      case 'POST /admin/game-name': return ok(await adminNameCurrentGame(store, body));
-      case 'POST /admin/songs-per-player': return ok(await adminSetSongsPerPlayer(store, body));
-      case 'POST /admin/default-language': return ok(await adminSetDefaultLang(store, body, spotifyApi));
-      case 'POST /admin/game-playlist': return ok(await adminCurrentPlaylist(store, spotifyApi));
-      case 'POST /admin/entry': return ok(await adminSaveEntry(store, body, fetchMeta, spotifyApi));
-      case 'POST /admin/entry/song': return ok(await adminChangeSong(store, body, fetchMeta, spotifyApi));
-      case 'POST /admin/entry/delete': return ok(await adminDeleteEntry(store, body));
-      case 'POST /admin/status': return ok(await adminSetStatus(store, body, spotifyApi, mailer));
-      case 'POST /admin/reset-guess': return ok(await adminResetGuess(store, body));
-      case 'POST /admin/new-game': return ok(await adminNewGame(store, mailer));
-      case 'GET /admin/games': return ok(await adminListGames(store, mailer));
-      case 'GET /admin/games/pdf': return { status: 200, pdf: await adminGamePdf(store, query) };
-      case 'POST /admin/games/email': return ok(await adminEmailGame(store, body, mailer));
-      case 'POST /admin/games/rename': return ok(await adminRenameGame(store, body));
-      case 'POST /admin/games/playlist': return ok(await adminRefreshGamePlaylist(store, body, spotifyApi));
-      case 'POST /admin/games/delete': return ok(await adminDeleteGame(store, body));
-      case 'GET /admin/spotify/status': return ok(await spotifyStatus(store));
-      case 'POST /admin/spotify/disconnect': return ok(await spotifyDisconnect(store));
-      case 'GET /admin/playlists': return ok(await adminListPlaylists(store));
-      case 'POST /admin/playlists/rename': return ok(await adminRenamePlaylist(store, body, spotifyApi));
-      case 'POST /admin/playlists/delete': return ok(await adminDeletePlaylist(store, body, spotifyApi));
-      default: throw new HttpError(404, 'הנתיב לא נמצא.');
+    const all = { ...request, adminSecret, fetchMeta, searchTracks, spotifyApi, mailer };
+    if (!code) return await siteRoute(`${method} ${p}`, all, store);
+    const gameCode = code.toLowerCase();
+    if (!/^[a-z0-9]+$/.test(gameCode) || !(await gameExists(store, gameCode))) {
+      throw new HttpError(404, 'המשחק לא נמצא. בדקו את הקישור או את הקוד.');
     }
+    return await gameRoute(`${method} ${p}`, all, gameStore(store, gameCode));
   } catch (e) {
     if (e instanceof HttpError) return { status: e.status, data: { error: e.message } };
     console.error(e);
