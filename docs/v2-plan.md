@@ -1,6 +1,6 @@
 # Version 2.0 plan
 
-Status: agreed in outline, step 1 built. Decided: only approved people can create games. Still open: the questions at the end.
+Status: agreed in outline, step 1 is live. Decided: only approved people can create games. Still open: the questions at the end.
 
 ## The idea
 
@@ -131,23 +131,24 @@ The site can currently email only your own inbox, because Resend sends to other 
 
 ## Steps
 
-Each step is a separate pull request into `master` that leaves the tests passing. 1.0 stays live throughout.
+2.0 went live with step 1, in January 2027, because no 1.0 game was running. Each step is a separate pull request into `master`, and **merging it puts it live**. So every step has to leave a site that works, and is merged when no game is running.
 
-0. **Before anything else:** set Netlify's production branch to `release/1.0`. Until then, anything merged into `master` goes live.
-1. **Groundwork (built, waiting for step 0 to be merged).** Split the page's single file into parts, and give 2.0 its own storage with test data kept apart. Nothing visible changes.
+1. **Groundwork (live).** Split the page's single file into parts, and give 2.0 its own storage with test data kept apart. Nothing visible changes.
 2. **Many games.** Game codes and links, settings per game, and the current rules working inside each game.
 3. **Accounts.** Firebase sign-in, asking for and giving approval, creating games, "My games" and manager permissions. The host code is removed.
 4. **Joining.** Name or account, remembering the browser for names, and freeing a name.
 5. **Site owner page.** Invitation links, Spotify connection, list of games, blocking, limits and automatic clean-up.
 6. **Extras.** Co-managers, play again, QR code, privacy page.
-7. **Release.** Try it with a few friends, bring the 1.0 archive into your account, then switch the live site.
+7. **Release.** Try it with a few friends, bring the 1.0 archive into your account, and tag 2.0.0.
 
 **Tests to add:** one game can never read or change another, a manager can't manage someone else's game, someone who isn't approved can't create one, a forged or expired sign-in is refused, and a full game in both joining modes and both languages.
 
 ## Moving from 1.0
 
 - 1.0's archive is copied into the site owner's "My games". The original data is not changed.
-- Switch when no 1.0 game is running. If something goes wrong, switching the live branch back to `release/1.0` restores the old site with its data.
+- Until then the archive isn't visible on the site, but nothing in it was deleted.
+- Spotify has to be connected again in 2.0.
+- If something goes wrong, making `release/1.0` Netlify's production branch restores the old site with its data.
 - Old links keep opening the site, which now shows the new home page.
 
 ## Questions for you
