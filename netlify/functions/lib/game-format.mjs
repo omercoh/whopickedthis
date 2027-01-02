@@ -11,7 +11,7 @@ const formatDay = (ms, lang) => (lang === 'en'
 
 export const GAME_TITLE = { he: 'של מי של מי?', en: 'Who\'s who\'s?' };
 
-// index.html leaves these prefixes out when it shows the name in the other language.
+// public/js/songs.js leaves these prefixes out when it shows the name in the other language.
 export const playlistText = (gameName, date, lang) => (lang === 'en'
   ? { name: `${GAME_TITLE.en} — ${gameName || formatDay(date, lang)}`, description: `${GAME_TITLE.en} All the songs from this game` }
   : { name: `${GAME_TITLE.he} — ${gameName || formatDay(date, lang)}`, description: `${GAME_TITLE.he} כל השירים של המשחק הזה` });

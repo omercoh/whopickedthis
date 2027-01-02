@@ -1,7 +1,8 @@
 import { getStore } from '@netlify/blobs';
 import { handle } from './lib/game.mjs';
+import { storeName } from './lib/store-name.mjs';
 
-export default async (req) => {
+export default async (req, context) => {
   const url = new URL(req.url);
   let body = null;
   if (req.method === 'POST') {
@@ -11,7 +12,7 @@ export default async (req) => {
       return json(400, { error: 'בקשה לא תקינה.' });
     }
   }
-  const store = getStore({ name: 'quiz', consistency: 'strong' });
+  const store = getStore({ name: storeName(context.deploy?.context), consistency: 'strong' });
   const { status, data, redirect, pdf } = await handle(
     {
       method: req.method,

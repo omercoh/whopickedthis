@@ -30,7 +30,7 @@ The host sets how many songs each person picks (1 to 5, normally 1) at the top o
 
 ### Languages
 
-The whole site is in Hebrew and English, with a button to switch; each browser remembers its choice. The host sets the default language, for people who haven't picked one, at the top of the host view. It stays until changed, also when a game is reset. The PDF and the email use the default language at the time they are made. The playlist's name follows it until the game ends, unless the host renamed the playlist. Translations live in the `EN` table in `public/index.html`, including the server's messages, so update it when you change a Hebrew text.
+The whole site is in Hebrew and English, with a button to switch; each browser remembers its choice. The host sets the default language, for people who haven't picked one, at the top of the host view. It stays until changed, also when a game is reset. The PDF and the email use the default language at the time they are made. The playlist's name follows it until the game ends, unless the host renamed the playlist. Translations live in `public/js/translations.js`, including the server's messages, so update it when you change a Hebrew text.
 
 ### Fixing a song mid-game
 
@@ -85,9 +85,18 @@ git init && git add . && git commit -m "Who's who's?"
 gh repo create whos-whos --public --source=. --push
 ```
 
+## Versions
+
+Numbers look like `1.0.0`: the first changes for a new generation, the second for new features, the third for fixes. `CHANGELOG.md` says what is in each, and every release has a git tag such as `v1.0.0`.
+
+- `master` holds the next version.
+- `release/1.0` holds version 1.0 and gets only fixes. To release one: fix it there, raise the last number in `package.json`, add it to the changelog and tag it. Then merge `release/1.0` into `master` so the fix isn't lost.
+- Netlify puts one branch live, its *production branch*. Going live with a new version, or back to an old one, means changing that setting.
+
 ## Layout
 
-- `public/index.html` – the whole front end (player and host views).
+- `public/index.html`, `public/style.css` – the page itself and its look. There is no build step: the browser loads the files as they are.
+- `public/js/` – the page's code. `main.js` starts it, `play.js` has the players' pages and `host.js` the host's; the rest are shared parts, described at the top of each file.
 - `netlify/functions/api.mjs` – the Netlify function, served at `/api/*`.
 - `netlify/functions/lib/game.mjs` – game rules and API handlers.
 - `netlify/functions/lib/pdf.mjs`, `email.mjs` – the archive PDF and its email.

@@ -1,6 +1,6 @@
 {
   "name": "whos-whos",
-  "version": "1.0.0",
+  "version": "2.0.0-dev",
   "private": true,
   "type": "module",
   "description": "A party quiz: match each song to the player who picked it.",
